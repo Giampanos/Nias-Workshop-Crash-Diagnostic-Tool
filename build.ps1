@@ -1,0 +1,40 @@
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $root
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path $csc)) { throw "The Windows .NET Framework compiler was not found: $csc" }
+
+$dist = Join-Path $root 'dist'
+if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Force -Path $dist | Out-Null }
+$out = Join-Path $dist 'Nias Workshop Diagnostic Tool.exe'
+$sources = @(Get-ChildItem -Path $root -Filter *.cs | Sort-Object Name | ForEach-Object { $_.FullName })
+if ($sources.Count -eq 0) { throw 'No C# source files found.' }
+
+$args = @(
+    '/nologo',
+    '/target:winexe',
+    '/platform:anycpu',
+    '/langversion:5',
+    '/optimize+',
+    '/warn:4',
+    ('/win32manifest:"' + (Join-Path $root 'app.manifest') + '"'),
+    ('/out:"' + $out + '"'),
+    '/reference:System.dll',
+    '/reference:System.Core.dll',
+    '/reference:System.Drawing.dll',
+    '/reference:System.Windows.Forms.dll',
+    '/reference:System.Management.dll'
+)
+$icon = Join-Path $root 'app.ico'
+if (Test-Path $icon) { $args += ('/win32icon:"' + $icon + '"') }
+$args += $sources
+
+Write-Host 'Compiling the Nias Workshop Diagnostic Tool...'
+& $csc $args
+if ($LASTEXITCODE -ne 0) { throw "Compilation failed with exit code $LASTEXITCODE" }
+
+$desktop = [Environment]::GetFolderPath('Desktop')
+$desktopExe = Join-Path $desktop 'Nias Workshop Diagnostic Tool.exe'
+Copy-Item -LiteralPath $out -Destination $desktopExe -Force
+Write-Host "Built: $out"
+Write-Host "Copied to Desktop: $desktopExe"
