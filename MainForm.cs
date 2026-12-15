@@ -465,7 +465,7 @@ namespace NiasDiagnostic
             };
             specifications.Controls.Add(specificationsCards);
             string[] headings = { "Windows & computer", "Processor", "Memory",
-                "Motherboard & BIOS", "Graphics", "Storage & free space", "Network" };
+                "Motherboard & BIOS", "Graphics", "Network", "Storage & free space" };
             foreach (string heading in headings)
             {
                 Panel card = new Panel {
@@ -475,14 +475,16 @@ namespace NiasDiagnostic
                 Label cardTitle = new Label {
                     Text = heading.ToUpperInvariant(), Location = new Point(17, 15),
                     Size = new Size(350, 20), ForeColor = Accent, BackColor = Surface,
-                    Font = new Font("Segoe UI Semibold", 9F)
+                    Font = new Font("Segoe UI Semibold", 9F), UseMnemonic = false
                 };
                 card.Controls.Add(cardTitle);
                 Label value = new Label {
                     Text = "—", Location = new Point(17, 43), Size = new Size(390, 63),
                     ForeColor = TextColor, BackColor = Surface, Font = new Font("Segoe UI", 9.5F),
-                    AutoEllipsis = true
+                    AutoEllipsis = true, UseMnemonic = false
                 };
+                if (heading == "Storage & free space" || heading == "Memory" || heading == "Graphics")
+                    value.AutoEllipsis = false;
                 card.Controls.Add(value);
                 specificationValues[heading] = value;
                 specificationsCards.Controls.Add(card);
@@ -494,21 +496,68 @@ namespace NiasDiagnostic
         void LayoutSpecificationCards()
         {
             if (specificationsCards == null) return;
-            int columns = specificationsCards.ClientSize.Width >= 780 ? 2 : 1;
+            int width = Math.Max(520, specificationsCards.ClientSize.Width);
+            int columns = width >= 780 ? 2 : 1;
             int gap = 12;
-            int cardWidth = Math.Max(390, (specificationsCards.ClientSize.Width - gap * (columns + 1)) / columns);
+            int cardWidth = Math.Max(390, (width - gap * (columns + 1)) / columns);
+            int wideWidth = Math.Max(390, width - gap * 2);
+            int y = gap;
+            int column = 0;
+            int rowHeight = 0;
             for (int i = 0; i < specificationsCards.Controls.Count; i++)
             {
                 Control card = specificationsCards.Controls[i];
-                card.Width = cardWidth;
-                card.Location = new Point(gap + (i % columns) * (cardWidth + gap),
-                    gap + (i / columns) * (card.Height + gap));
-                foreach (Control child in card.Controls)
-                    if (child is Label && child.Top > 30)
-                        child.Width = cardWidth - 36;
+                bool wide = string.Equals(Convert.ToString(card.Tag),
+                    "Storage & free space", StringComparison.Ordinal);
+                if (wide)
+                {
+                    // Storage lists every drive and volume, so it spans the full row
+                    // and grows to fit its wrapped text.
+                    if (column > 0)
+                    {
+                        y += rowHeight + gap;
+                        column = 0;
+                        rowHeight = 0;
+                    }
+                    card.Width = wideWidth;
+                    card.Location = new Point(gap, y);
+                    LayoutTextCard(card, "Storage & free space");
+                    y += card.Height + gap;
+                }
+                else
+                {
+                    card.Width = cardWidth;
+                    card.Location = new Point(gap + column * (cardWidth + gap), y);
+                    foreach (Control child in card.Controls)
+                        if (child is Label && child.Top > 30)
+                            child.Width = cardWidth - 36;
+                    string heading = Convert.ToString(card.Tag);
+                    if (heading == "Memory" || heading == "Graphics")
+                        LayoutTextCard(card, heading);
+                    rowHeight = Math.Max(rowHeight, card.Height);
+                    column++;
+                    if (column >= columns)
+                    {
+                        y += rowHeight + gap;
+                        column = 0;
+                        rowHeight = 0;
+                    }
+                }
             }
-            int rows = (specificationsCards.Controls.Count + columns - 1) / columns;
-            specificationsCards.Height = gap + rows * (122 + gap);
+            if (column > 0) y += rowHeight + gap;
+            specificationsCards.Height = y;
+        }
+
+        void LayoutTextCard(Control card, string key)
+        {
+            Label value;
+            if (!specificationValues.TryGetValue(key, out value)) return;
+            int textWidth = Math.Max(240, card.Width - 34);
+            value.Width = textWidth;
+            Size measured = TextRenderer.MeasureText(value.Text ?? "", value.Font,
+                new Size(textWidth, int.MaxValue), TextFormatFlags.WordBreak);
+            value.Height = Math.Max(63, measured.Height + 8);
+            card.Height = value.Top + value.Height + 17;
         }
 
         Panel BuildToolsPage()
@@ -987,8 +1036,9 @@ namespace NiasDiagnostic
                     SetSpecification("Memory", info["Memory"]);
                     SetSpecification("Motherboard & BIOS", info["Motherboard & BIOS"]);
                     SetSpecification("Graphics", info["Graphics"]);
-                    SetSpecification("Storage & free space", info["Physical drives"]);
+                    SetSpecification("Storage & free space", info["Storage & free space"]);
                     SetSpecification("Network", info["Network"]);
+                    LayoutSpecificationCards();
                     specificationsStatus.Text = "Specifications collected locally · " + DateTime.Now.ToString("h:mm tt");
                     if (activePage == "report") RefreshReport();
                 });
@@ -1033,17 +1083,13 @@ namespace NiasDiagnostic
                 Environment.NewLine + Wmi("SELECT NumberOfCores FROM Win32_Processor", "NumberOfCores") +
                 " cores / " + Wmi("SELECT NumberOfLogicalProcessors FROM Win32_Processor", "NumberOfLogicalProcessors") +
                 " logical processors";
-            string bytes = Wmi("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem", "TotalPhysicalMemory");
-            long memory;
-            if (long.TryParse(bytes, out memory))
-                info["Memory"] = (memory / (1024.0 * 1024.0 * 1024.0)).ToString("0.0") + " GB installed";
-            else info["Memory"] = "Not reported";
+            info["Memory"] = SpecProbe.DescribeMemory();
             info["Motherboard & BIOS"] = Wmi("SELECT Manufacturer FROM Win32_BaseBoard", "Manufacturer") +
                 " " + Wmi("SELECT Product FROM Win32_BaseBoard", "Product") + Environment.NewLine +
                 Wmi("SELECT Manufacturer FROM Win32_BIOS", "Manufacturer") + " " +
                 Wmi("SELECT SMBIOSBIOSVersion FROM Win32_BIOS", "SMBIOSBIOSVersion");
-            info["Graphics"] = Wmi("SELECT Name FROM Win32_VideoController", "Name");
-            info["Physical drives"] = Wmi("SELECT Model FROM Win32_DiskDrive", "Model");
+            info["Graphics"] = SpecProbe.DescribeGraphics();
+            info["Storage & free space"] = StorageProbe.Describe();
             info["Network"] = Wmi("SELECT Name FROM Win32_NetworkAdapter WHERE NetEnabled=True", "Name");
             return info;
         }
@@ -1109,7 +1155,17 @@ namespace NiasDiagnostic
                 sb.AppendLine("Not loaded. Open PC Specifications to collect this information.");
             else
                 foreach (KeyValuePair<string, string> item in systemInfo)
-                    sb.AppendLine(item.Key + ": " + item.Value);
+                {
+                    string[] lines = (item.Value ?? "").Replace("\r\n", "\n").Split('\n');
+                    if (lines.Length <= 1)
+                    {
+                        sb.AppendLine(item.Key + ": " + (lines.Length == 0 ? "" : lines[0]));
+                        continue;
+                    }
+                    sb.AppendLine(item.Key + ":");
+                    foreach (string line in lines)
+                        sb.AppendLine("  " + line);
+                }
             sb.AppendLine();
             sb.AppendLine("NOTES");
             sb.AppendLine(separator);
