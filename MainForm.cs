@@ -125,10 +125,10 @@ namespace NiasDiagnostic
             timeRange.SelectedIndex = index;
             suppressRangeChange = false;
 
-            // Open as a large centered window covering about 3/5 of the screen.
+            // Open as a large centered window covering about 70% of the screen.
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int width = Math.Min(area.Width, Math.Max(MinimumSize.Width, (int)Math.Round(area.Width * 0.6)));
-            int height = Math.Min(area.Height, Math.Max(MinimumSize.Height, (int)Math.Round(area.Height * 0.6)));
+            int width = Math.Min(area.Width, Math.Max(MinimumSize.Width, (int)Math.Round(area.Width * 0.69)));
+            int height = Math.Min(area.Height, Math.Max(MinimumSize.Height, (int)Math.Round(area.Height * 0.69)));
             WindowState = FormWindowState.Normal;
             StartPosition = FormStartPosition.Manual;
             Bounds = new Rectangle(area.Left + (area.Width - width) / 2,
@@ -153,7 +153,7 @@ namespace NiasDiagnostic
                 Dock = DockStyle.Fill, BackColor = Bg, ColumnCount = 2, RowCount = 1,
                 Margin = Padding.Empty, Padding = Padding.Empty
             };
-            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
             shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             Controls.Add(shell);
@@ -209,18 +209,18 @@ namespace NiasDiagnostic
             parent.Controls.Add(layout);
             Panel brand = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
             Label mark = new Label {
-                Text = "N", Location = new Point(20, 27), Size = new Size(38, 42),
+                Text = "N", Location = new Point(18, 25), Size = new Size(42, 46),
                 BackColor = Accent, ForeColor = Color.FromArgb(6, 16, 13),
                 TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 18F)
             };
             brand.Controls.Add(mark);
             Label brandName = new Label {
-                Text = "NIAS WORKSHOP", Location = new Point(68, 27), AutoSize = true, UseMnemonic = false,
+                Text = "NIAS WORKSHOP", Location = new Point(70, 25), AutoSize = true, UseMnemonic = false,
                 BackColor = Surface, ForeColor = TextColor, Font = new Font("Segoe UI Semibold", 9F)
             };
             brand.Controls.Add(brandName);
             Label brandSuite = new Label {
-                Text = "DIAGNOSTIC SUITE", Location = new Point(68, 50), AutoSize = true, UseMnemonic = false,
+                Text = "DIAGNOSTIC SUITE", Location = new Point(70, 50), AutoSize = true, UseMnemonic = false,
                 BackColor = Surface, ForeColor = Muted, Font = new Font("Segoe UI", 8F)
             };
             brand.Controls.Add(brandSuite);
