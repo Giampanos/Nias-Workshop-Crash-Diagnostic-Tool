@@ -40,6 +40,35 @@ Write-Host 'Compiling the Nias Workshop Diagnostic Tool...'
 & $csc $args
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed with exit code $LASTEXITCODE" }
 
+$signCert = Get-ChildItem Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.Subject -eq 'CN=Nias Workshop' -and $_.HasPrivateKey -and
+        ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' })
+    } |
+    Sort-Object NotAfter -Descending |
+    Select-Object -First 1
+if ($signCert) {
+    $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $signtool) {
+        $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        if (Test-Path $kits) {
+            $signtool = Get-ChildItem -Path $kits -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+        }
+    }
+    if (-not $signtool) { throw 'signtool.exe was not found. Install the Windows SDK to sign the build.' }
+    $signtoolPath = if ($signtool.FullName) { $signtool.FullName } else { $signtool.Source }
+    & $signtoolPath sign /fd SHA256 /sha1 $signCert.Thumbprint /tr http://timestamp.digicert.com /td SHA256 $out
+    if ($LASTEXITCODE -ne 0) { throw "Code signing failed with exit code $LASTEXITCODE" }
+    $signature = Get-AuthenticodeSignature -LiteralPath $out
+    if ($signature.Status -ne 'Valid') { throw "Signature verification failed: $($signature.Status)" }
+    Write-Host "Signed as Nias Workshop ($($signCert.Thumbprint))"
+} else {
+    Write-Host 'No Nias Workshop code-signing certificate is installed; build is unsigned.'
+}
+
 $desktop = [Environment]::GetFolderPath('Desktop')
 if ($desktop -and (Test-Path $desktop)) {
     $desktopExe = Join-Path $desktop 'Nias Workshop Diagnostic Tool.exe'

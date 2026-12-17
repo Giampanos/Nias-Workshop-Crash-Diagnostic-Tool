@@ -12,10 +12,11 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Nias Workshop Diagnostic Tool")]
 [assembly: AssemblyDescription("Windows crash and restart diagnostics")]
 [assembly: AssemblyCompany("Nias Workshop")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Nias Workshop")]
 [assembly: AssemblyProduct("Nias Workshop Diagnostic Tool")]
-[assembly: AssemblyVersion("1.4.14.0")]
-[assembly: AssemblyFileVersion("1.4.14.0")]
-[assembly: AssemblyInformationalVersion("1.4.14")]
+[assembly: AssemblyVersion("1.4.15.0")]
+[assembly: AssemblyFileVersion("1.4.15.0")]
+[assembly: AssemblyInformationalVersion("1.4.15")]
 
 namespace NiasDiagnostic
 {

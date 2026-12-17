@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.14**. No installer, no telemetry, no network access.
+Version **1.4.15**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -113,7 +113,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 The build compiles every `.cs` file with the in-box .NET Framework compiler,
 embeds the multi-size icon, writes `dist\Nias Workshop Diagnostic Tool.exe`,
-copies it to the Desktop, and refreshes the repository copy.
+signs it with the installed `CN=Nias Workshop` code-signing certificate when
+present, copies it to the Desktop, and refreshes the repository copy.
+
+`signing\NiasWorkshop-CodeSigning.cer` is the public self-signed certificate. To
+trust builds on another Windows PC, run:
+
+```powershell
+certutil -user -addstore Root signing\NiasWorkshop-CodeSigning.cer
+certutil -user -addstore TrustedPublisher signing\NiasWorkshop-CodeSigning.cer
+```
 
 Run the dependency-free parser and classification tests with:
 
@@ -149,7 +158,8 @@ app.manifest        DPI awareness, Windows compatibility, asInvoker
 brand-logo.png      Full sidebar logo (mark plus lettering)
 brand-mark.png      Transparent logo mark used as the app icon source
 make-icon.ps1       Generates the multi-size app icon from brand-mark.png
-build.ps1           Builds dist\Nias Workshop Diagnostic Tool.exe
+build.ps1           Builds and signs dist\Nias Workshop Diagnostic Tool.exe
+signing\            Public code-signing certificate for trust setup
 test.ps1            Builds and runs the tests
 ```
 
