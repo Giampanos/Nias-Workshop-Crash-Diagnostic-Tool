@@ -1,86 +1,90 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$OutputPath
+    [string]$OutputPath,
+    [string]$SourcePath = ''
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-function New-IconPng {
+if (-not $SourcePath) { $SourcePath = Join-Path $PSScriptRoot 'brand-mark.png' }
+if (-not (Test-Path -LiteralPath $SourcePath)) {
+    throw "Icon source image was not found: $SourcePath"
+}
+$source = [System.Drawing.Image]::FromFile($SourcePath)
+
+function New-IconDib {
     param([int]$Size)
 
     $bmp = New-Object System.Drawing.Bitmap($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     try {
-        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
         $g.Clear([System.Drawing.Color]::Transparent)
-
-        # Dark rounded tile with a teal workshop tint.
-        $rect = New-Object System.Drawing.RectangleF(0, 0, $Size, $Size)
-        $radius = [float]($Size * 0.22)
-        $d = $radius * 2
-        $tile = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $tile.AddArc(0, 0, $d, $d, 180, 90)
-        $tile.AddArc($Size - $d, 0, $d, $d, 270, 90)
-        $tile.AddArc($Size - $d, $Size - $d, $d, $d, 0, 90)
-        $tile.AddArc(0, $Size - $d, $d, $d, 90, 90)
-        $tile.CloseFigure()
-
-        $fill = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-            $rect,
-            [System.Drawing.Color]::FromArgb(255, 9, 12, 14),
-            [System.Drawing.Color]::FromArgb(255, 19, 48, 42),
-            45)
-        $g.FillPath($fill, $tile)
-        $fill.Dispose()
-
-        $edge = New-Object System.Drawing.Pen(
-            [System.Drawing.Color]::FromArgb(190, 53, 126, 108),
-            [float]([Math]::Max(1, $Size * 0.017)))
-        $g.DrawPath($edge, $tile)
-        $edge.Dispose()
-        $tile.Dispose()
-
-        # The "N" mark used in the app's sidebar.
-        $stroke = [float]([Math]::Max(1.6, $Size * 0.082))
-        $mark = New-Object System.Drawing.Pen(
-            [System.Drawing.Color]::FromArgb(255, 89, 226, 189),
-            $stroke)
-        $mark.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $mark.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $mark.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-        $line = @(
-            (New-Object System.Drawing.PointF([float]($Size * 0.31), [float]($Size * 0.71))),
-            (New-Object System.Drawing.PointF([float]($Size * 0.31), [float]($Size * 0.29))),
-            (New-Object System.Drawing.PointF([float]($Size * 0.69), [float]($Size * 0.71))),
-            (New-Object System.Drawing.PointF([float]($Size * 0.69), [float]($Size * 0.29)))
-        )
-        $g.DrawLines($mark, $line)
-        $mark.Dispose()
-
-        # Amber status dot.
-        $dot = [float]([Math]::Max(1.8, $Size * 0.052))
-        $dotBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 245, 189, 88))
-        $g.FillEllipse($dotBrush, [float]($Size * 0.75), [float]($Size * 0.15), $dot, $dot)
-        $dotBrush.Dispose()
-
-        $ms = New-Object System.IO.MemoryStream
-        $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-        $bytes = $ms.ToArray()
-        $ms.Dispose()
-        return ,$bytes
+        $g.DrawImage($source, 0, 0, $Size, $Size)
     }
     finally {
         $g.Dispose()
+    }
+
+    $ms = New-Object System.IO.MemoryStream
+    $bw = New-Object System.IO.BinaryWriter($ms)
+    try {
+        $bw.Write([uint32]40)
+        $bw.Write([int32]$Size)
+        $bw.Write([int32]($Size * 2))
+        $bw.Write([uint16]1)
+        $bw.Write([uint16]32)
+        $bw.Write([uint32]0)
+        $bw.Write([uint32]($Size * $Size * 4))
+        $bw.Write([int32]0)
+        $bw.Write([int32]0)
+        $bw.Write([uint32]0)
+        $bw.Write([uint32]0)
+
+        $rect = New-Object System.Drawing.Rectangle(0, 0, $Size, $Size)
+        $data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly,
+            [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $row = New-Object byte[] ($Size * 4)
+            for ($y = $Size - 1; $y -ge 0; $y--) {
+                $ptr = [IntPtr]($data.Scan0.ToInt64() + ($y * $data.Stride))
+                [System.Runtime.InteropServices.Marshal]::Copy($ptr, $row, 0, $row.Length)
+                $bw.Write($row)
+            }
+        }
+        finally {
+            $bmp.UnlockBits($data)
+        }
+
+        $maskRowSize = [int]([Math]::Floor(($Size + 31) / 32) * 4)
+        $maskRow = New-Object byte[] $maskRowSize
+        for ($y = 0; $y -lt $Size; $y++) {
+            $bw.Write($maskRow)
+        }
+        $bw.Flush()
+        $bytes = $ms.ToArray()
+        return ,$bytes
+    }
+    finally {
+        $bw.Dispose()
+        $ms.Dispose()
         $bmp.Dispose()
     }
 }
 
-$sizes = @(16, 24, 32, 48, 64, 128, 256)
-$images = @()
-foreach ($size in $sizes) {
-    $images += ,(New-IconPng -Size $size)
+try {
+    $sizes = @(16, 24, 32, 48, 64, 128, 256)
+    $images = @()
+    foreach ($size in $sizes) {
+        $images += ,(New-IconDib -Size $size)
+    }
+}
+finally {
+    $source.Dispose()
 }
 
 $dir = [System.IO.Path]::GetDirectoryName($OutputPath)

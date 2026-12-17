@@ -74,6 +74,15 @@ namespace NiasDiagnostic
             settings = AppSettings.Load();
             elevated = AdminHelper.IsElevated();
             Text = "Nias Workshop Diagnostic Tool";
+            try
+            {
+                using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream(
+                    "NiasDiagnostic.app.ico"))
+                {
+                    if (stream != null) Icon = new Icon(stream);
+                }
+            }
+            catch { }
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);

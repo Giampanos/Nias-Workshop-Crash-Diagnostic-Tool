@@ -28,7 +28,10 @@ $args = @(
     '/reference:System.Xml.dll'
 )
 $icon = Join-Path $root 'app.ico'
-if (Test-Path $icon) { $args += ('/win32icon:"' + $icon + '"') }
+if (Test-Path $icon) {
+    $args += ('/win32icon:"' + $icon + '"')
+    $args += ('/resource:"' + $icon + '",NiasDiagnostic.app.ico')
+}
 $logo = Join-Path $root 'brand-logo.png'
 if (Test-Path $logo) { $args += ('/resource:"' + $logo + '",NiasDiagnostic.brand-logo.png') }
 $args += $sources

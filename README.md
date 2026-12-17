@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.11**. No installer, no telemetry, no network access.
+Version **1.4.12**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -146,7 +146,9 @@ MainForm.cs         Dark WinForms interface
 Program.cs          Entry point, CLI, exception logging
 tests\ParserTests.cs
 app.manifest        DPI awareness, Windows compatibility, asInvoker
-make-icon.ps1       Generates the multi-size N app icon
+brand-logo.png      Full sidebar logo (mark plus lettering)
+brand-mark.png      Transparent logo mark used as the app icon source
+make-icon.ps1       Generates the multi-size app icon from brand-mark.png
 build.ps1           Builds dist\Nias Workshop Diagnostic Tool.exe
 test.ps1            Builds and runs the tests
 ```
