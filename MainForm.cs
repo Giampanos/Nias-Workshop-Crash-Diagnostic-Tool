@@ -211,7 +211,7 @@ namespace NiasDiagnostic
             };
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
             parent.Controls.Add(layout);
             Panel brand = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
             Label mark = new Label {
@@ -221,15 +221,17 @@ namespace NiasDiagnostic
             };
             brand.Controls.Add(mark);
             Label brandName = new Label {
-                Text = "NIAS WORKSHOP", Location = new Point(68, 29), Size = new Size(140, 19),
+                Text = "NIAS WORKSHOP", Location = new Point(68, 27), AutoSize = true, UseMnemonic = false,
                 BackColor = Surface, ForeColor = TextColor, Font = new Font("Segoe UI Semibold", 9F)
             };
             brand.Controls.Add(brandName);
             Label brandSuite = new Label {
-                Text = "DIAGNOSTIC SUITE", Location = new Point(68, 52), Size = new Size(140, 18),
+                Text = "DIAGNOSTIC SUITE", Location = new Point(68, 50), AutoSize = true, UseMnemonic = false,
                 BackColor = Surface, ForeColor = Muted, Font = new Font("Segoe UI", 8F)
             };
             brand.Controls.Add(brandSuite);
+            brandName.SizeChanged += delegate { brandSuite.Top = brandName.Bottom + 1; };
+            brandSuite.Top = brandName.Bottom + 1;
             layout.Controls.Add(brand, 0, 0);
             FlowLayoutPanel menu = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, BackColor = Surface, FlowDirection = FlowDirection.TopDown,
@@ -287,8 +289,9 @@ namespace NiasDiagnostic
             header.Controls.Add(pageTitle);
             pageSubtitle = new Label {
                 Text = "Understand unexpected restarts and blue screens.",
-                Location = new Point(26, 84), Size = new Size(700, 24), UseMnemonic = false,
-                ForeColor = Muted, BackColor = Bg, AutoEllipsis = true
+                AutoSize = true, MaximumSize = new Size(720, 0), UseMnemonic = false,
+                Location = new Point(26, 84),
+                ForeColor = Muted, BackColor = Bg
             };
             header.Controls.Add(pageSubtitle);
             scanButton = MakeButton("⟳   Run diagnostics", Accent, Color.FromArgb(7, 21, 16));
@@ -299,10 +302,18 @@ namespace NiasDiagnostic
             header.Resize += delegate {
                 scanButton.Left = Math.Max(25, header.ClientSize.Width - scanButton.Width - 25);
             };
-            pageTitle.SizeChanged += delegate {
+            Action fitHeader = delegate {
                 pageSubtitle.Top = pageTitle.Bottom + 2;
+                int needed = pageSubtitle.Bottom + 10;
+                if (parent.RowStyles.Count > 0 && parent.RowStyles[0].Height < needed)
+                {
+                    parent.RowStyles[0].Height = needed;
+                    parent.PerformLayout();
+                }
             };
-            pageSubtitle.Top = pageTitle.Bottom + 2;
+            pageTitle.SizeChanged += delegate { fitHeader(); };
+            pageSubtitle.SizeChanged += delegate { fitHeader(); };
+            fitHeader();
             scanButton.BringToFront();
         }
 
@@ -462,17 +473,22 @@ namespace NiasDiagnostic
             };
             parent.Controls.Add(card);
             Label caption = new Label {
-                Text = title, Location = new Point(12, 6), Size = new Size(166, 17),
+                Text = title, AutoSize = true, Location = new Point(12, 5), UseMnemonic = false,
                 ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI Semibold", 7.5F),
                 TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.Hand
             };
             card.Controls.Add(caption);
             Label value = new Label {
-                Text = initial, Location = new Point(12, 24), Size = new Size(166, 34),
+                Text = initial, AutoSize = true, Location = new Point(12, caption.Bottom + 4),
                 ForeColor = TextColor, BackColor = Surface, Font = new Font("Segoe UI Semibold", 15F),
-                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand
+                TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, Cursor = Cursors.Hand
             };
             card.Controls.Add(value);
+            card.Height = Math.Max(68, value.Bottom + 8);
+            TableLayoutPanel page = parent.Parent as TableLayoutPanel;
+            if (page != null && page.RowStyles.Count > 1 &&
+                page.RowStyles[1].Height < card.Height + 8)
+                page.RowStyles[1].Height = card.Height + 8;
             EventHandler handler = delegate { click(); };
             card.Click += handler;
             caption.Click += handler;
@@ -581,14 +597,16 @@ namespace NiasDiagnostic
             specifications.Controls.Add(title);
             Label subtitle = new Label {
                 Text = "Processor, memory, graphics, network, and storage are collected locally.",
-                Location = new Point(5, 76), Size = new Size(700, 25), UseMnemonic = false,
+                AutoSize = true, MaximumSize = new Size(720, 0), UseMnemonic = false,
+                Location = new Point(5, 76),
                 ForeColor = Muted, BackColor = Bg
             };
             specifications.Controls.Add(subtitle);
             specificationsStatus = new Label {
                 Text = "Open this page to collect PC specifications.",
-                Location = new Point(5, 104), Size = new Size(600, 24), UseMnemonic = false,
-                ForeColor = Muted, BackColor = Bg, AutoEllipsis = true
+                AutoSize = true, MaximumSize = new Size(720, 0), UseMnemonic = false,
+                Location = new Point(5, 104),
+                ForeColor = Muted, BackColor = Bg
             };
             specifications.Controls.Add(specificationsStatus);
             Button reload = MakeButton("Refresh specifications", Card, TextColor);
@@ -596,12 +614,6 @@ namespace NiasDiagnostic
             reload.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             reload.Click += delegate { LoadSpecifications(); };
             specifications.Controls.Add(reload);
-            specifications.Resize += delegate {
-                reload.Location = new Point(Math.Max(5, specifications.ClientSize.Width - reload.Width - 5), 28);
-                if (specificationsCards != null)
-                    specificationsCards.Width = Math.Max(520, specifications.ClientSize.Width - 30);
-                LayoutSpecificationCards();
-            };
             specificationsCards = new Panel {
                 Location = new Point(4, 135), Size = new Size(900, 600), BackColor = Bg
             };
@@ -615,15 +627,15 @@ namespace NiasDiagnostic
                     BorderStyle = BorderStyle.FixedSingle, Tag = heading
                 };
                 Label cardTitle = new Label {
-                    Text = heading.ToUpperInvariant(), Location = new Point(17, 15),
-                    Size = new Size(350, 20), ForeColor = Accent, BackColor = Surface,
+                    Text = heading.ToUpperInvariant(), AutoSize = true,
+                    Location = new Point(17, 15), ForeColor = Accent, BackColor = Surface,
                     Font = new Font("Segoe UI Semibold", 9F), UseMnemonic = false
                 };
                 card.Controls.Add(cardTitle);
                 Label value = new Label {
-                    Text = "—", Location = new Point(17, 43), Size = new Size(390, 63),
+                    Text = "—", Location = new Point(17, cardTitle.Bottom + 8), Size = new Size(390, 63),
                     ForeColor = TextColor, BackColor = Surface, Font = new Font("Segoe UI", 9.5F),
-                    AutoEllipsis = true, UseMnemonic = false
+                    AutoEllipsis = true, UseMnemonic = false, Tag = "value"
                 };
                 if (heading == "Storage & free space" || heading == "Memory" ||
                     heading == "Graphics" || heading == "Network")
@@ -632,6 +644,25 @@ namespace NiasDiagnostic
                 specificationValues[heading] = value;
                 specificationsCards.Controls.Add(card);
             }
+            Action layoutHeader = delegate {
+                subtitle.Top = title.Bottom + 2;
+                specificationsStatus.Top = subtitle.Bottom + 4;
+                specificationsCards.Top = specificationsStatus.Bottom + 10;
+            };
+            title.SizeChanged += delegate { layoutHeader(); };
+            subtitle.SizeChanged += delegate { layoutHeader(); };
+            specificationsStatus.SizeChanged += delegate { layoutHeader(); };
+            specifications.Resize += delegate {
+                reload.Location = new Point(Math.Max(5, specifications.ClientSize.Width - reload.Width - 5), 28);
+                int textWidth = Math.Max(320, specifications.ClientSize.Width - 60);
+                subtitle.MaximumSize = new Size(textWidth, 0);
+                specificationsStatus.MaximumSize = new Size(textWidth, 0);
+                if (specificationsCards != null)
+                    specificationsCards.Width = Math.Max(520, specifications.ClientSize.Width - 30);
+                layoutHeader();
+                LayoutSpecificationCards();
+            };
+            layoutHeader();
             LayoutSpecificationCards();
             return specifications;
         }
@@ -675,8 +706,7 @@ namespace NiasDiagnostic
                         if (child is Label && child.Top > 30)
                             child.Width = cardWidth - 36;
                     string heading = Convert.ToString(card.Tag);
-                    if (heading == "Memory" || heading == "Graphics" || heading == "Network")
-                        LayoutTextCard(card, heading);
+                    LayoutTextCard(card, heading);
                     rowHeight = Math.Max(rowHeight, card.Height);
                     column++;
                     if (column >= columns)
@@ -753,6 +783,7 @@ namespace NiasDiagnostic
                 WrapContents = false, BackColor = Surface, Padding = new Padding(2)
             };
             group.Controls.Add(items);
+            int totalHeight = 0;
             for (int i = 0; i < tools.GetLength(0); i++)
             {
                 string label = tools[i, 0], description = tools[i, 1];
@@ -768,12 +799,17 @@ namespace NiasDiagnostic
                 button.Padding = new Padding(9, 0, 5, 0);
                 button.Click += delegate { LaunchTool(target, args, admin, label); };
                 item.Controls.Add(button);
-                item.Controls.Add(new Label {
-                    Text = description, Location = new Point(2, 32), Size = new Size(280, 24),
+                Label descriptionLabel = new Label {
+                    Text = description, Location = new Point(2, 32), AutoSize = true,
+                    MaximumSize = new Size(278, 0), UseMnemonic = false,
                     ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI", 7.8F)
-                });
+                };
+                item.Controls.Add(descriptionLabel);
+                item.Height = Math.Max(58, descriptionLabel.Bottom + 5);
+                totalHeight += item.Height + 3;
                 items.Controls.Add(item);
             }
+            group.Height = Math.Max(group.Height, 74 + totalHeight);
             parent.Controls.Add(group);
         }
 
