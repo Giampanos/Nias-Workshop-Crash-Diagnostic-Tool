@@ -17,6 +17,9 @@ namespace NiasDiagnostic
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
 
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
         static readonly Color Bg = Color.FromArgb(5, 6, 7);
         static readonly Color Surface = Color.FromArgb(14, 16, 19);
         static readonly Color Card = Color.FromArgb(24, 27, 32);
@@ -142,6 +145,29 @@ namespace NiasDiagnostic
             StartPosition = FormStartPosition.Manual;
             Bounds = new Rectangle(area.Left + (area.Width - width) / 2,
                 area.Top + (area.Height - height) / 2, width, height);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyDarkTitleBar();
+        }
+
+        void ApplyDarkTitleBar()
+        {
+            try
+            {
+                int enabled = 1;
+                if (DwmSetWindowAttribute(Handle, 20, ref enabled, sizeof(int)) != 0)
+                    DwmSetWindowAttribute(Handle, 19, ref enabled, sizeof(int));
+                int caption = Surface.R | (Surface.G << 8) | (Surface.B << 16);
+                int text = TextColor.R | (TextColor.G << 8) | (TextColor.B << 16);
+                int border = Stroke.R | (Stroke.G << 8) | (Stroke.B << 16);
+                DwmSetWindowAttribute(Handle, 35, ref caption, sizeof(int));
+                DwmSetWindowAttribute(Handle, 36, ref text, sizeof(int));
+                DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
+            }
+            catch { }
         }
 
         void ApplyDarkWindowTheme()
