@@ -421,7 +421,7 @@ namespace NiasDiagnostic
                 {
                     body.Panel1MinSize = 300;
                     body.Panel2MinSize = 300;
-                    body.SplitterDistance = Math.Min(590, body.Width - body.Panel2MinSize - body.SplitterWidth);
+                    body.SplitterDistance = Math.Min(708, body.Width - body.Panel2MinSize - body.SplitterWidth);
                 }
             };
             page.Controls.Add(body, 0, 4);
