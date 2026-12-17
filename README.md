@@ -19,6 +19,17 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 **[Download Nias-Workshop-Diagnostic-Tool.exe](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe)**
 
 The link always points to the executable attached to the latest GitHub release.
+The app is free and open source under the [MIT License](LICENSE); no installer
+and no account are needed.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+The project is applying to the SignPath Foundation for free code signing of its
+official release builds. See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)
+for what gets signed, the build and signing process, team roles (author,
+reviewer, approver), and privacy details.
 
 ## Requirements
 
@@ -180,12 +191,18 @@ make-icon.ps1       Generates the multi-size app icon from brand-mark.png
 build.ps1           Builds and signs dist\Nias Workshop Diagnostic Tool.exe
 signing\            Public code-signing certificate for trust setup
 test.ps1            Builds and runs the tests
+CODE_SIGNING_POLICY.md  Code signing policy, roles, and privacy statement
+.github\workflows\build.yml  Automated Windows build and test workflow
 ```
 
 ## Limitations
 
-- **Unsigned executable.** SmartScreen may warn that the publisher is unknown.
-  Choose *More info > Run anyway*, or build the exe yourself.
+- **Development certificate.** Current builds are signed with the project's
+  self-signed `CN=Nias Workshop` certificate, so Windows may show an unknown
+  publisher or a SmartScreen warning unless that certificate is trusted (see
+  [Build](#build)). The project is applying to SignPath Foundation for officially
+  trusted release signing. Choose *More info > Run anyway*, or build the exe
+  yourself.
 - The app reads the event logs Windows retained. Cleared logs or a short window
   can miss an older crash.
 - Dump parsing reads headers only. Use WinDbg with `!analyze -v` for driver-level
