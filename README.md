@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.1.0**. No installer, no telemetry, no network access.
+Version **1.2.0**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -25,8 +25,13 @@ Version **1.1.0**. No installer, no telemetry, no network access.
    minutes up to 24 months, or press **F5** to rescan.
 3. If the administrator banner is shown, choose **Restart as administrator** for
    crash-dump details. The app still works without elevation.
-4. Select an incident to read its likely cause, recommended fixes, and timestamps.
-5. Open **PC Specifications** for local hardware details, or **Report** to copy,
+4. Select an incident to read its likely cause, recommended fixes, timestamps,
+   and the structured event fields (app name, faulting module, exception code,
+   WHEA bus/device/vendor IDs, and so on).
+5. Use **Load log XML...** on the Events page to read an Event Viewer export
+   (`.xml` or `.evtx`) instead of the live logs. In Event Viewer choose
+   *Save Selected Events...* as XML, then open that file here.
+6. Open **PC Specifications** for local hardware details, or **Report** to copy,
    save as text, or save as JSON.
 
 ## What it scans
@@ -48,6 +53,17 @@ Version **1.1.0**. No installer, no telemetry, no network access.
 Bug-check codes are parsed from event data where possible, so localized Windows
 messages do not break detection. Application crash reports are never treated as
 blue screens.
+
+## Importing Event Viewer logs
+
+- **Load log XML...** accepts Event Viewer XML exports (*Save Selected Events*)
+  and saved `.evtx` log files.
+- Events are read from their XML `EventData`/`UserData` fields, so the details
+  panel shows labelled values such as *App Name*, *Faulting Module*,
+  *Exception Code (Access violation / heap corruption / ...)*, *Vendor ID*,
+  *Bus*, and *Device*, with zero placeholders hidden.
+- Imported events go through the same noise filtering, categories, grouping,
+  guidance, and report output as a live scan.
 
 ## Privacy
 
@@ -106,6 +122,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\make-icon.ps1 -OutputPath 
 ```text
 Models.cs           Event and group data classes
 Scanner.cs          Event-log scanning, noise filtering, categories, grouping
+EventLogImporter.cs Event Viewer XML/.evtx import and labelled event fields
 CrashParser.cs      PAGE/MDMP dump-header parsing and numeric helpers
 Guidance.cs         Likely-cause and fix text for each category
 ReportBuilder.cs    Plain-text and JSON reports

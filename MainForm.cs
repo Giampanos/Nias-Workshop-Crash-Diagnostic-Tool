@@ -59,7 +59,7 @@ namespace NiasDiagnostic
         string activeCategory = "All Events";
 
         Label pageTitle, pageSubtitle, scanStatus, diagnosisTitle, diagnosisCause, diagnosisFixes,
-            diagnosisDates, reportStatus, categoryCount;
+            diagnosisDates, diagnosisDetails, reportStatus, categoryCount;
         Button scanButton, copyGuideButton;
         ComboBox timeRange;
         FlowLayoutPanel incidentList, categories, diagnosisContent;
@@ -381,6 +381,11 @@ namespace NiasDiagnostic
                 AutoEllipsis = true
             };
             filterRow.Controls.Add(scanStatus);
+            Button importButton = MakeButton("Load log XML...", Card, TextColor);
+            importButton.Dock = DockStyle.Right;
+            importButton.Width = 128;
+            importButton.Click += delegate { LoadEventLogFile(); };
+            filterRow.Controls.Add(importButton);
             Label rangeLabel = new Label {
                 Text = "TIME RANGE", Dock = DockStyle.Right, Width = 82,
                 ForeColor = Muted, BackColor = Bg, TextAlign = ContentAlignment.MiddleCenter,
@@ -397,6 +402,7 @@ namespace NiasDiagnostic
                 StartScan();
             };
             filterRow.Controls.Add(timeRange);
+            importButton.BringToFront();
             rangeLabel.BringToFront();
             timeRange.BringToFront();
 
@@ -531,6 +537,8 @@ namespace NiasDiagnostic
             diagnosisFixes = AddDiagnosisText("Select an event to see practical next steps.", 9.5F, TextColor, 110);
             AddDiagnosisHeader("WHEN IT HAPPENED");
             diagnosisDates = AddDiagnosisText("Select an event to see its date and time.", 9F, TextColor, 90);
+            AddDiagnosisHeader("EVENT DETAILS  •  LOG FIELDS");
+            diagnosisDetails = AddDiagnosisText("Select an event to see the log source and raw event fields.", 8.5F, Muted, 70);
             copyGuideButton = MakeButton("Copy guide & event details", Card, TextColor);
             copyGuideButton.Dock = DockStyle.Fill;
             copyGuideButton.Margin = new Padding(8, 4, 8, 4);
@@ -1138,6 +1146,7 @@ namespace NiasDiagnostic
             diagnosisDates.Text = string.Join(Environment.NewLine,
                 group.Events.OrderByDescending(item => item.Time)
                     .Select(item => Guidance.FormatDate(item.Time, true)).ToArray());
+            diagnosisDetails.Text = FormatEventDetails(e);
             LayoutDiagnosisText();
             diagnosisScroll.AutoScrollPosition = new Point(0, 0);
             copyGuideButton.Enabled = true;
@@ -1167,6 +1176,7 @@ namespace NiasDiagnostic
             diagnosisCause.Text = "Choose an incident to see its likely cause.";
             diagnosisFixes.Text = "Select an event to see practical next steps.";
             diagnosisDates.Text = "Select an event to see its date and time.";
+            diagnosisDetails.Text = "Select an event to see the log source and raw event fields.";
             copyGuideButton.Enabled = false;
             LayoutDiagnosisText();
         }
@@ -1195,11 +1205,80 @@ namespace NiasDiagnostic
                     "  " + Guidance.FormatDate(item.Time, true)).ToArray()) +
                 "\r\n\r\nLIKELY CAUSE\r\n" + cause + "\r\n\r\nRECOMMENDED FIXES\r\n" + fixes +
                 (string.IsNullOrEmpty(e.DumpPath) ? "" : "\r\n\r\nDUMP FILE\r\n" + e.DumpPath) +
-                "\r\n\r\nWINDOWS EVENT DETAILS\r\n" + e.Message;
+                "\r\n\r\nWINDOWS EVENT DETAILS\r\n" + e.Message +
+                (string.IsNullOrEmpty(e.Details) ? "" : "\r\n\r\nSTRUCTURED EVENT FIELDS\r\n" + e.Details);
             if (TrySetClipboard(text))
                 scanStatus.Text = "Diagnosis and event details copied.";
             else
                 scanStatus.Text = "The clipboard is busy. Try copying again.";
+        }
+
+        static string FormatEventDetails(DiagnosticEvent e)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("Log: " + (string.IsNullOrEmpty(e.Log) ? "Unknown" : e.Log));
+            sb.Append("  ·  Provider: " + (string.IsNullOrEmpty(e.Provider) ? "Unknown" : e.Provider));
+            if (e.Log != "Dump") sb.Append("  ·  Event ID: " + e.Id);
+            if (!string.IsNullOrEmpty(e.Level)) sb.Append("  ·  Level: " + e.Level);
+            if (!string.IsNullOrEmpty(e.Details))
+                sb.Append("\r\n" + e.Details);
+            else if (!string.IsNullOrEmpty(e.Message))
+                sb.Append("\r\n" + TrimText(e.Message, 900));
+            return sb.ToString();
+        }
+
+        static string TrimText(string text, int max)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string cleaned = text.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (cleaned.Length > max) cleaned = cleaned.Substring(0, max - 3) + "...";
+            return cleaned;
+        }
+
+        void LoadEventLogFile()
+        {
+            string path;
+            using (OpenFileDialog dialog = new OpenFileDialog())
+            {
+                dialog.Title = "Open an exported Event Viewer log";
+                dialog.Filter = "Event Viewer exports (*.xml;*.evtx)|*.xml;*.evtx|" +
+                    "Event Viewer XML (*.xml)|*.xml|Saved event log (*.evtx)|*.evtx|All files (*.*)|*.*";
+                dialog.Multiselect = false;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                path = dialog.FileName;
+            }
+            int request = ++scanRequest;
+            scanning = false;
+            scanButton.Enabled = true;
+            scanButton.Text = "⟳   Run diagnostics";
+            scanStatus.Text = "Reading " + Path.GetFileName(path) + "…";
+            Task.Run(delegate
+            {
+                string note = "";
+                List<DiagnosticEvent> loaded = null;
+                try { loaded = EventLogImporter.ReadFile(path, out note); }
+                catch (Exception ex) { note = ex.Message; }
+                SafeInvoke(delegate
+                {
+                    if (request != scanRequest) return;
+                    if (loaded == null)
+                    {
+                        scanStatus.Text = "Could not load the event log file.";
+                        MessageBox.Show(this, note, "Event log import failed",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    if (loaded.Count == 0)
+                    {
+                        scanStatus.Text = note;
+                        MessageBox.Show(this, string.IsNullOrEmpty(note)
+                            ? "No diagnostic events were found in the selected file." : note,
+                            "Event log import", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                    ShowEvents(loaded, note, "imported from " + Path.GetFileName(path));
+                });
+            });
         }
 
         static bool TrySetClipboard(string text)
@@ -1266,6 +1345,7 @@ namespace NiasDiagnostic
         {
             string range = string.IsNullOrEmpty(scanRange) ? RangeNames[
                 Math.Max(0, Math.Min(RangeNames.Length - 1, timeRange.SelectedIndex))] : scanRange;
+            if (range.StartsWith("imported", StringComparison.OrdinalIgnoreCase)) return range;
             return "last " + range;
         }
 

@@ -13,6 +13,7 @@ namespace NiasDiagnostic
         public DateTime Time;
         public string Category = "";
         public string Title = "";
+        public string Details = "";
         public int BugCheck;
         public string DumpPath = "";
         public readonly List<string> Data = new List<string>();

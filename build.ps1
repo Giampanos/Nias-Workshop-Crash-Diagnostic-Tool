@@ -24,7 +24,8 @@ $args = @(
     '/reference:System.Core.dll',
     '/reference:System.Drawing.dll',
     '/reference:System.Windows.Forms.dll',
-    '/reference:System.Management.dll'
+    '/reference:System.Management.dll',
+    '/reference:System.Xml.dll'
 )
 $icon = Join-Path $root 'app.ico'
 if (Test-Path $icon) { $args += ('/win32icon:"' + $icon + '"') }

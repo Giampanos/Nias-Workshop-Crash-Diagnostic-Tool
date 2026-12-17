@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace NiasDiagnostic
@@ -83,28 +84,7 @@ namespace NiasDiagnostic
                         read++;
                         using (record)
                         {
-                            DiagnosticEvent item = new DiagnosticEvent();
-                            item.Log = logName;
-                            item.Id = record.Id;
-                            item.Provider = record.ProviderName ?? "Windows";
-                            item.Level = record.LevelDisplayName ?? "Information";
-                            item.Time = record.TimeCreated.HasValue
-                                ? record.TimeCreated.Value.ToLocalTime() : DateTime.MinValue;
-                            try { item.Message = record.FormatDescription() ?? ""; }
-                            catch { item.Message = ""; }
-                            try
-                            {
-                                foreach (EventProperty property in record.Properties)
-                                {
-                                    object value = property.Value;
-                                    if (value != null)
-                                        item.Data.Add(Convert.ToString(value, CultureInfo.InvariantCulture));
-                                    if (item.Data.Count >= 32) break;
-                                }
-                            }
-                            catch { }
-                            if (string.IsNullOrEmpty(item.Message))
-                                item.Message = FallbackMessage(item);
+                            DiagnosticEvent item = CreateFromRecord(record, logName);
                             ApplyBugCheck(item);
                             if (SkipNoise(item)) continue;
                             item.Category = Category(item);
@@ -137,7 +117,78 @@ namespace NiasDiagnostic
             if (!problems.Contains(text)) problems.Add(text);
         }
 
-        static string FallbackMessage(DiagnosticEvent item)
+        // Builds a DiagnosticEvent from a live record, including labelled fields
+        // read from the event XML. Imported .evtx files use the same path.
+        public static DiagnosticEvent CreateFromRecord(EventRecord record, string defaultLog)
+        {
+            DiagnosticEvent item = new DiagnosticEvent();
+            item.Log = string.IsNullOrEmpty(defaultLog)
+                ? (record.LogName ?? "Imported") : defaultLog;
+            item.Id = record.Id;
+            item.Provider = record.ProviderName ?? "Windows";
+            item.Level = record.LevelDisplayName ?? "Information";
+            item.Time = record.TimeCreated.HasValue
+                ? record.TimeCreated.Value.ToLocalTime() : DateTime.MinValue;
+            try { item.Message = record.FormatDescription() ?? ""; }
+            catch { item.Message = ""; }
+            string xml = null;
+            try { xml = record.ToXml(); }
+            catch { }
+            try
+            {
+                foreach (EventProperty property in record.Properties)
+                {
+                    object value = property.Value;
+                    if (value is byte[])
+                    {
+                        byte[] bytes = (byte[])value;
+                        StringBuilder hex = new StringBuilder(bytes.Length * 2);
+                        for (int i = 0; i < bytes.Length; i++)
+                            hex.Append(bytes[i].ToString("X2", CultureInfo.InvariantCulture));
+                        item.Data.Add(hex.ToString());
+                    }
+                    else if (value != null)
+                    {
+                        item.Data.Add(Convert.ToString(value, CultureInfo.InvariantCulture));
+                    }
+                    if (item.Data.Count >= 32) break;
+                }
+            }
+            catch { }
+            if (string.IsNullOrEmpty(item.Message))
+                item.Message = FallbackMessage(item);
+            try { item.Details = EventLogImporter.BuildDetails(item, xml); }
+            catch { item.Details = ""; }
+            return item;
+        }
+
+        // Finishes classification for an event read from an exported log file.
+        // Returns false for routine noise or events that are not diagnostic.
+        public static bool FinalizeEvent(DiagnosticEvent item)
+        {
+            if (item == null) return false;
+            ApplyBugCheck(item);
+            if (SkipNoise(item)) return false;
+            item.Category = Category(item);
+            item.Title = Title(item);
+            return IsRelevantImported(item);
+        }
+
+        static bool IsRelevantImported(DiagnosticEvent item)
+        {
+            if (SystemEventIds.Contains(item.Id) || ApplicationEventIds.Contains(item.Id) ||
+                StorageEventIds.Contains(item.Id)) return true;
+            if (IsErrorLevel(item.Level) ||
+                (item.Level ?? "").IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            string provider = (item.Provider ?? "").ToLowerInvariant();
+            return provider.Contains("whea") || provider.Contains("disk") ||
+                provider.Contains("ntfs") || provider.Contains("kernel-power") ||
+                provider.Contains("application error") || provider.Contains("application hang") ||
+                provider.Contains("service control manager");
+        }
+
+        public static string FallbackMessage(DiagnosticEvent item)
         {
             string text = item.Provider + " (event " + item.Id + ")";
             if (item.Data.Count > 0)

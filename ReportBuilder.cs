@@ -51,6 +51,12 @@ namespace NiasDiagnostic
                 sb.AppendLine("  Recommended fixes: " + fixes);
                 if (!string.IsNullOrEmpty(item.DumpPath)) sb.AppendLine("  Dump file: " + item.DumpPath);
                 if (!string.IsNullOrEmpty(item.Message)) sb.AppendLine("  Latest event details: " + item.Message);
+                if (!string.IsNullOrEmpty(item.Details))
+                {
+                    sb.AppendLine("  Structured event fields:");
+                    foreach (string line in item.Details.Replace("\r\n", "\n").Split('\n'))
+                        if (line.Trim().Length > 0) sb.AppendLine("    " + line.Trim());
+                }
                 sb.AppendLine();
             }
             sb.AppendLine("PC SPECIFICATIONS");
@@ -126,6 +132,7 @@ namespace NiasDiagnostic
                 sb.AppendLine("      \"lastSeen\": " + Quote(Guidance.FormatDate(item.Time, true)) + ",");
                 sb.AppendLine("      \"likelyCause\": " + Quote(cause) + ",");
                 sb.AppendLine("      \"recommendedFixes\": " + Quote(fixes) + ",");
+                sb.AppendLine("      \"details\": " + Quote(item.Details) + ",");
                 sb.AppendLine("      \"latestDetails\": " + Quote(item.Message));
                 sb.AppendLine("    }" + (i == groups.Count - 1 ? "" : ","));
             }

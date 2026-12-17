@@ -21,6 +21,7 @@ namespace NiasDiagnostic
             TestGrouping();
             TestDumpHeaders();
             TestGuidanceAndReport();
+            TestEventDetailsAndImport();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -218,6 +219,62 @@ namespace NiasDiagnostic
             string text = ReportBuilder.Build(events, info, "last 7 days", false, "");
             Check("text report", text.Contains("PC SPECIFICATIONS") && text.Contains("Likely cause:"), "missing sections");
             Check("json escapes", ReportBuilder.BuildJson(events, info, "last \"7\" days", false, "").Contains("last \\\"7\\\" days"), "quote not escaped");
+        }
+
+        static void TestEventDetailsAndImport()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "NiasDiagnosticImportTests");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "System.xml");
+            string xml =
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
+                "<Events xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\">" +
+                "<Event><System><Provider Name=\"Application Error\"/><EventID>1000</EventID>" +
+                "<Level>2</Level><TimeCreated SystemTime=\"2026-12-16T09:04:31.0000000Z\"/>" +
+                "<Channel>Application</Channel></System><EventData>" +
+                "<Data Name=\"AppName\">demo.exe</Data><Data Name=\"ExceptionCode\">c0000005</Data>" +
+                "<Data Name=\"FaultingOffset\">000011f0</Data></EventData></Event>" +
+                "<Event><System><Provider Name=\"Microsoft-Windows-WHEA-Logger\"/><EventID>17</EventID>" +
+                "<Level>3</Level><TimeCreated SystemTime=\"2026-12-01T09:54:22.0000000Z\"/>" +
+                "<Channel>System</Channel></System><EventData>" +
+                "<Data Name=\"ErrorSource\">4</Data><Data Name=\"Bus\">0x0</Data>" +
+                "<Data Name=\"VendorID\">0x8086</Data></EventData></Event>" +
+                "<Event><System><Provider Name=\"Microsoft-Windows-WindowsUpdateClient\"/><EventID>19</EventID>" +
+                "<Level>4</Level><TimeCreated SystemTime=\"2026-12-01T09:54:22.0000000Z\"/>" +
+                "<Channel>System</Channel></System><EventData><Data Name=\"UpdateTitle\">Routine update</Data></EventData></Event>" +
+                "</Events>";
+            try
+            {
+                File.WriteAllText(file, xml, Encoding.UTF8);
+                string note;
+                List<DiagnosticEvent> loaded = EventLogImporter.ReadFile(file, out note);
+                Check("xml import count", loaded.Count == 2, loaded.Count + " / " + note);
+                Check("xml import app category", loaded.Any(e => e.Id == 1000 && e.Category == "Application Errors"), note);
+                Check("xml import details", loaded.Any(e => e.Id == 1000 &&
+                    e.Details.Contains("App Name: demo.exe") &&
+                    e.Details.Contains("Exception Code: c0000005 (Access violation)")), "missing labelled fields");
+                Check("xml import whea", loaded.Any(e => e.Id == 17 && e.Category == "Hardware" &&
+                    e.Details.Contains("Vendor ID: 0x8086")), note);
+                Check("xml import noise skipped", !loaded.Any(e => e.Id == 19), note);
+            }
+            finally
+            {
+                try { Directory.Delete(folder, true); } catch { }
+            }
+
+            DiagnosticEvent live = new DiagnosticEvent {
+                Id = 1000, Log = "Application", Provider = "Application Error", Level = "Error"
+            };
+            live.Data.Add("demo.exe");
+            live.Data.Add("1.0.0.0");
+            live.Data.Add("66bb1e92");
+            live.Data.Add("demo.exe");
+            live.Data.Add("1.0.0.0");
+            live.Data.Add("66bb1e92");
+            live.Data.Add("c0000409");
+            string fallback = EventLogImporter.BuildDetails(live, "");
+            Check("positional details", fallback.Contains("Application: demo.exe") &&
+                fallback.Contains("Exception Code: c0000409") && fallback.Contains("fast fail"), fallback);
         }
 
         static void Put(byte[] target, int offset, byte[] value)
