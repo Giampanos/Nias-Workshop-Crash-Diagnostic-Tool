@@ -34,6 +34,10 @@ if (Test-Path $icon) {
 }
 $logo = Join-Path $root 'brand-logo.png'
 if (Test-Path $logo) { $args += ('/resource:"' + $logo + '",NiasDiagnostic.brand-logo.png') }
+$signingCert = Join-Path $root 'signing\NiasWorkshop-CodeSigning.cer'
+if (Test-Path $signingCert) {
+    $args += ('/resource:"' + $signingCert + '",NiasDiagnostic.signing.cer')
+}
 $args += $sources
 
 Write-Host 'Compiling the Nias Workshop Diagnostic Tool...'

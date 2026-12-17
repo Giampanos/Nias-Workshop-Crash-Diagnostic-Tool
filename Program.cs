@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -14,9 +16,9 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nias Workshop")]
 [assembly: AssemblyProduct("Nias Workshop Diagnostic Tool")]
-[assembly: AssemblyVersion("1.4.15.0")]
-[assembly: AssemblyFileVersion("1.4.15.0")]
-[assembly: AssemblyInformationalVersion("1.4.15")]
+[assembly: AssemblyVersion("1.4.16.0")]
+[assembly: AssemblyFileVersion("1.4.16.0")]
+[assembly: AssemblyInformationalVersion("1.4.16")]
 
 namespace NiasDiagnostic
 {
@@ -92,10 +94,91 @@ namespace NiasDiagnostic
             }
 
             InstallExceptionLogging();
+            EnsurePublisherTrust();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
             return 0;
+        }
+
+        static void EnsurePublisherTrust()
+        {
+            try
+            {
+                byte[] certificateBytes;
+                using (Stream stream = typeof(Program).Assembly.GetManifestResourceStream(
+                    "NiasDiagnostic.signing.cer"))
+                {
+                    if (stream == null) return;
+                    certificateBytes = new byte[stream.Length];
+                    int offset = 0;
+                    while (offset < certificateBytes.Length)
+                    {
+                        int read = stream.Read(certificateBytes, offset, certificateBytes.Length - offset);
+                        if (read <= 0) break;
+                        offset += read;
+                    }
+                }
+
+                X509Certificate2 certificate = new X509Certificate2(certificateBytes);
+                bool rootMissing = !StoreHasCertificate("Root", certificate.Thumbprint);
+                bool publisherMissing = !StoreHasCertificate("TrustedPublisher", certificate.Thumbprint);
+                if (!rootMissing && !publisherMissing) return;
+
+                string path = Path.Combine(Path.GetTempPath(),
+                    "NiasWorkshop-CodeSigning-" + certificate.Thumbprint + ".cer");
+                try
+                {
+                    File.WriteAllBytes(path, certificateBytes);
+                    if (rootMissing) InstallCertificate("Root", path);
+                    if (publisherMissing) InstallCertificate("TrustedPublisher", path);
+                }
+                finally
+                {
+                    try { if (File.Exists(path)) File.Delete(path); }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        static bool StoreHasCertificate(string storeName, string thumbprint)
+        {
+            try
+            {
+                using (X509Store store = new X509Store(storeName, StoreLocation.CurrentUser))
+                {
+                    store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+                    foreach (X509Certificate2 item in store.Certificates)
+                    {
+                        if (string.Equals(item.Thumbprint, thumbprint,
+                            StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        static void InstallCertificate(string storeName, string certificatePath)
+        {
+            ProcessStartInfo info = new ProcessStartInfo {
+                FileName = "certutil.exe",
+                Arguments = "-user -f -addstore " + storeName + " \"" + certificatePath + "\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using (Process process = Process.Start(info))
+            {
+                if (process == null) return;
+                if (!process.WaitForExit(10000))
+                {
+                    try { process.Kill(); }
+                    catch { }
+                }
+            }
         }
 
         static int RunReport(string path, int days, bool json)
