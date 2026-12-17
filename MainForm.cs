@@ -913,8 +913,14 @@ namespace NiasDiagnostic
         {
             columns = Math.Max(1, columns);
             int count = tools.GetLength(0);
-            const int groupWidth = 494;
-            int itemWidth = columns == 1 ? 285 : 233;
+            Font toolFont = new Font("Segoe UI Semibold", columns > 1 ? 8F : 8.5F);
+            int maxLabelWidth = 0;
+            for (int i = 0; i < count; i++)
+                maxLabelWidth = Math.Max(maxLabelWidth,
+                    TextRenderer.MeasureText(tools[i, 0], toolFont).Width);
+            int itemWidth = columns == 1 ? 285 : Math.Max(252, maxLabelWidth + 42);
+            int groupWidth = Math.Max(494, columns * itemWidth + 24);
+            int buttonHeight = Math.Max(32, TextRenderer.MeasureText("Ag", toolFont).Height + 12);
             GroupBox group = new GroupBox {
                 Text = title.Replace("&", "&&"), ForeColor = Accent, BackColor = Surface,
                 Width = groupWidth, Height = 60,
@@ -935,23 +941,24 @@ namespace NiasDiagnostic
                 string target = tools[i, 2], args = tools[i, 3];
                 bool admin = tools[i, 4] == "true";
                 Panel item = new Panel {
-                    Width = itemWidth, Height = 44, BackColor = Surface, Margin = new Padding(0, 0, 0, 1)
+                    Width = itemWidth, Height = buttonHeight + 18, BackColor = Surface,
+                    Margin = new Padding(0, 0, 0, 1)
                 };
                 Button button = MakeButton(label + "  ↗", Card, TextColor);
-                if (columns > 1) button.Font = new Font("Segoe UI Semibold", 8F);
+                button.Font = toolFont;
                 button.Location = new Point(0, 0);
-                button.Size = new Size(itemWidth - 5, 26);
+                button.Size = new Size(itemWidth - 4, buttonHeight);
                 button.TextAlign = ContentAlignment.MiddleLeft;
                 button.Padding = new Padding(7, 0, 4, 0);
                 button.Click += delegate { LaunchTool(target, args, admin, label); };
                 item.Controls.Add(button);
                 Label descriptionLabel = new Label {
-                    Text = description, Location = new Point(2, 27), AutoSize = true,
+                    Text = description, Location = new Point(2, buttonHeight + 2), AutoSize = true,
                     MaximumSize = new Size(itemWidth - 7, 0), UseMnemonic = false,
                     ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI", 7.3F)
                 };
                 item.Controls.Add(descriptionLabel);
-                item.Height = Math.Max(43, descriptionLabel.Bottom + 2);
+                item.Height = Math.Max(buttonHeight + 17, descriptionLabel.Bottom + 2);
                 int outerHeight = item.Height + 1;
                 rowHeight = Math.Max(rowHeight, outerHeight);
                 column++;
