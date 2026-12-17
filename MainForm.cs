@@ -817,7 +817,21 @@ namespace NiasDiagnostic
                 { "System Information", "View detailed hardware and Windows information.", "msinfo32.exe", "", "false" },
                 { "DirectX Diagnostic (DXDiag)", "Check display, sound, and DirectX driver details.", "dxdiag.exe", "", "false" },
                 { "Windows Update", "Check for Windows and optional driver updates.", "ms-settings:windowsupdate", "", "false" },
-                { "Windows Update history", "See which updates were installed recently.", "ms-settings:windowsupdate-history", "", "false" }
+                { "Windows Update history", "See which updates were installed recently.", "ms-settings:windowsupdate-history", "", "false" },
+                { "Task Manager", "Check running processes and live resource use.", "taskmgr.exe", "", "false" },
+                { "System Configuration", "Safe Mode, boot options, and startup services.", "msconfig.exe", "", "false" },
+                { "System Restore", "Roll back recent driver, update, or app changes.", "rstrui.exe", "", "false" },
+                { "Task Scheduler", "Find tasks that restart or shut down the PC.", "taskschd.msc", "", "false" },
+                { "Computer Management", "Event Viewer, devices, disks, and services in one place.", "compmgmt.msc", "", "false" },
+                { "Network Connections", "Check adapter status and connection details.", "ncpa.cpl", "", "false" },
+                { "Startup Apps", "Disable apps that start with Windows.", "ms-settings:startupapps", "", "false" },
+                { "Power & sleep settings", "Review sleep, hibernate, and power settings.", "ms-settings:powersleep", "", "false" },
+                { "Programs and Features", "Review installed apps and recent changes.", "appwiz.cpl", "", "false" },
+                { "Security and Maintenance", "See issues Windows is already flagging.", "wscui.cpl", "", "false" },
+                { "Recovery", "Open Advanced startup and recovery options.", "ms-settings:recovery", "", "false" },
+                { "Disk Cleanup", "Free space so Windows can write crash dumps.", "cleanmgr.exe", "", "false" },
+                { "Performance Options", "Paging file and virtual memory settings.", "SystemPropertiesPerformance.exe", "", "false" },
+                { "Optimize Drives", "Storage maintenance and SSD TRIM.", "dfrgui.exe", "", "false" }
             });
             AddToolGroup(page, "REPAIR & DIAGNOSTICS", new string[,] {
                 { "Memory Diagnostic", "Test RAM; Windows may ask to restart.", "mdsched.exe", "", "true" },
@@ -827,7 +841,23 @@ namespace NiasDiagnostic
                 { "Check system drive", "Run a scan without scheduling a repair.", "cmd.exe", "/k chkdsk %SystemDrive% /scan", "true" },
                 { "Power efficiency report", "Generate a report about power and sleep issues on the Desktop.", "cmd.exe", "/k \"cd /d %USERPROFILE%\\Desktop && powercfg /energy\"", "true" },
                 { "System diagnostics report", "Collect a full performance and hardware health report (about 60 seconds).", "perfmon.exe", "/report", "true" },
-                { "Last wake source", "Show what device or timer last woke the PC.", "cmd.exe", "/k powercfg /lastwake", "true" }
+                { "Last wake source", "Show what device or timer last woke the PC.", "cmd.exe", "/k powercfg /lastwake", "true" },
+                { "Available sleep states", "Show which sleep and hibernate states are supported.", "cmd.exe", "/k powercfg /a", "true" },
+                { "Sleep blockers", "Show devices or requests preventing sleep.", "cmd.exe", "/k powercfg /requests", "true" },
+                { "Active wake timers", "List timers that can wake the PC.", "cmd.exe", "/k powercfg /waketimers", "true" },
+                { "Wake-capable devices", "List devices allowed to wake the PC.", "cmd.exe", "/k powercfg /devicequery wake_armed", "true" },
+                { "Battery report", "Save a laptop battery health report.", "cmd.exe", "/k powercfg /batteryreport", "false" },
+                { "Sleep study", "Open a laptop sleep and wake diagnosis report.", "cmd.exe", "/k powercfg /sleepstudy", "true" },
+                { "List installed drivers", "Show driver names, versions, dates, and paths.", "cmd.exe", "/k driverquery /v", "false" },
+                { "List driver packages", "List third-party and OEM driver packages.", "cmd.exe", "/k pnputil /enum-drivers", "true" },
+                { "Problem devices only", "List devices Windows reports as warning or error.", "powershell.exe", "-NoExit -Command \"Get-PnpDevice | Where-Object { $_.Status -ne 'OK' } | Format-Table Status,Class,FriendlyName,InstanceId -Auto\"", "false" },
+                { "Drive health (SMART/NVMe)", "Show drive reliability, wear, temperature, and errors.", "powershell.exe", "-NoExit -Command \"Get-PhysicalDisk | Get-StorageReliabilityCounter | Format-List *\"", "true" },
+                { "Boot configuration", "Show boot settings and Safe Mode flags.", "cmd.exe", "/k bcdedit /enum {current}", "true" },
+                { "Installed updates", "List installed hotfixes, newest first.", "powershell.exe", "-NoExit -Command \"Get-HotFix | Sort-Object InstalledOn -Descending | Format-Table -Auto\"", "false" },
+                { "Component store size", "Check whether Windows component cleanup is recommended.", "cmd.exe", "/k DISM /Online /Cleanup-Image /AnalyzeComponentStore", "true" },
+                { "Dirty-bit check", "Check whether the system drive is marked for repair.", "cmd.exe", "/k fsutil dirty query %SystemDrive%", "true" },
+                { "Memory test results", "Read the latest Windows Memory Diagnostic results.", "powershell.exe", "-NoExit -Command \"$e=Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-MemoryDiagnostics-Results'} -MaxEvents 5 -ErrorAction SilentlyContinue; if($e){$e | Format-List TimeCreated,Id,Message}else{'No Windows Memory Diagnostic results were found in the System log.'}\"", "false" },
+                { "Recovery environment status", "Show whether Windows Recovery Environment is enabled.", "cmd.exe", "/k reagentc /info", "true" }
             });
             AddToolGroup(page, "CRASH DUMPS & ANALYSIS", new string[,] {
                 { "Restart as administrator", "Relaunch with access to crash dumps and MEMORY.DMP.", "admin", "", "false" },
@@ -836,6 +866,10 @@ namespace NiasDiagnostic
                 { "Open CrashDumps folder", "Browse application crash dumps for this user.", "explorer.exe", @"%LOCALAPPDATA%\CrashDumps", "false" },
                 { "Open LiveKernelReports", "Browse Windows live kernel and hardware reports.", "explorer.exe", @"C:\Windows\LiveKernelReports", "false" },
                 { "Open WER report archive", "Browse archived Windows Error Reporting crash reports.", "explorer.exe", @"%ProgramData%\Microsoft\Windows\WER\ReportArchive", "false" },
+                { "Open WER report queue", "Browse pending Windows Error Reporting crash reports.", "explorer.exe", @"%ProgramData%\Microsoft\Windows\WER\ReportQueue", "false" },
+                { "Open user WER archive", "Browse per-user archived crash reports.", "explorer.exe", @"%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive", "false" },
+                { "Open current user Startup folder", "Browse shortcuts launched at sign-in for this user.", "explorer.exe", @"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup", "false" },
+                { "Open all users Startup folder", "Browse machine-wide startup shortcuts.", "explorer.exe", @"%ProgramData%\Microsoft\Windows\Start Menu\Programs\StartUp", "false" },
                 { "Startup and Recovery settings", "Configure dumps and automatic restart.", "SystemPropertiesAdvanced.exe", "", "true" },
                 { "WinDbg dump-analysis guide", "Open Microsoft’s dump-analysis guide.", "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/analyzing-a-kernel-mode-dump-file-with-windbg", "", "false" },
                 { "BlueScreenView (NirSoft)", "Open the publisher’s page for this optional utility.", "https://www.nirsoft.net/utils/blue_screen_view.html", "", "false" }
