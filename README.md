@@ -10,7 +10,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.18**. No installer, no telemetry, no network access.
+Version **1.4.19**. No installer, no telemetry, no network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -153,19 +153,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\make-icon.ps1 -OutputPath 
 ## Project layout
 
 ```text
-Models.cs           Event and group data classes
+Models.cs           Event, group, and time-range data classes
 Scanner.cs          Event-log scanning, noise filtering, categories, grouping
 EventLogImporter.cs Event Viewer XML/.evtx import and labelled event fields
 CrashParser.cs      PAGE/MDMP dump-header parsing and numeric helpers
 Guidance.cs         Likely-cause and fix text for each category
+DiagnosisText.cs    Shared diagnosis details and clipboard text
 ReportBuilder.cs    Plain-text and JSON reports
 SystemInfoProbe.cs  Parallel Windows/processor/motherboard probes
 SpecProbe.cs        Memory and graphics details
 StorageProbe.cs     Physical disks, volumes, free space, virtual volumes
 NetworkProbe.cs     Adapter link speed, IP, gateway, DNS, DHCP
+ProbeHelpers.cs     Shared WMI conversion and size/speed formatting
 DumpProbe.cs        Dump discovery, matching, admin check
-Settings.cs         Window/range persistence
-MainForm.cs         Dark WinForms interface
+Settings.cs         Selected time-range persistence
+ToolCatalog.cs      Typed System & Tools catalogue
+UiTheme.cs          Shared palette, fonts, buttons, and dark scrollbars
+MainForm.cs         Dark WinForms shell, navigation, and startup
+MainForm.*.cs       Events, diagnosis, specifications, tools, report pages
 Program.cs          Entry point, CLI, exception logging
 tests\ParserTests.cs
 app.manifest        DPI awareness, Windows compatibility, asInvoker
