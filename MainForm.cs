@@ -671,53 +671,60 @@ namespace NiasDiagnostic
         {
             if (specificationsCards == null) return;
             int width = Math.Max(520, specificationsCards.ClientSize.Width);
-            int columns = width >= 780 ? 2 : 1;
+            int columns = width >= 820 ? 2 : 1;
             int gap = 12;
-            int cardWidth = Math.Max(390, (width - gap * (columns + 1)) / columns);
-            int wideWidth = Math.Max(390, width - gap * 2);
+            int innerWidth = width - gap * 2;
+            int cardWidth = Math.Max(390, (innerWidth - gap * (columns - 1)) / columns);
+            int wideWidth = Math.Max(390, innerWidth);
             int y = gap;
-            int column = 0;
-            int rowHeight = 0;
-            for (int i = 0; i < specificationsCards.Controls.Count; i++)
+            int index = 0;
+            while (index < specificationsCards.Controls.Count)
             {
-                Control card = specificationsCards.Controls[i];
-                bool wide = string.Equals(Convert.ToString(card.Tag),
+                Control first = specificationsCards.Controls[index];
+                bool wide = string.Equals(Convert.ToString(first.Tag),
                     "Storage & free space", StringComparison.Ordinal);
                 if (wide)
                 {
                     // Storage lists every drive and volume, so it spans the full row
                     // and grows to fit its wrapped text.
-                    if (column > 0)
-                    {
-                        y += rowHeight + gap;
-                        column = 0;
-                        rowHeight = 0;
-                    }
-                    card.Width = wideWidth;
-                    card.Location = new Point(gap, y);
-                    LayoutTextCard(card, "Storage & free space");
-                    y += card.Height + gap;
+                    first.Width = wideWidth;
+                    first.Location = new Point(gap, y);
+                    LayoutTextCard(first, "Storage & free space");
+                    y += first.Height + gap;
+                    index++;
+                    continue;
                 }
-                else
+
+                // Collect one row of cards, lay out their text, then stretch every
+                // card in the row to the tallest one so the grid stays even.
+                List<Control> row = new List<Control>();
+                while (index < specificationsCards.Controls.Count && row.Count < columns)
                 {
-                    card.Width = cardWidth;
+                    Control next = specificationsCards.Controls[index];
+                    if (string.Equals(Convert.ToString(next.Tag),
+                        "Storage & free space", StringComparison.Ordinal)) break;
+                    row.Add(next);
+                    index++;
+                }
+                int rowHeight = 0;
+                for (int column = 0; column < row.Count; column++)
+                {
+                    Control card = row[column];
+                    int thisWidth = cardWidth;
+                    if (column == row.Count - 1 && row.Count == columns)
+                        thisWidth = innerWidth - (cardWidth + gap) * (row.Count - 1);
+                    card.Width = thisWidth;
                     card.Location = new Point(gap + column * (cardWidth + gap), y);
                     foreach (Control child in card.Controls)
                         if (child is Label && child.Top > 30)
-                            child.Width = cardWidth - 36;
-                    string heading = Convert.ToString(card.Tag);
-                    LayoutTextCard(card, heading);
+                            child.Width = thisWidth - 36;
+                    LayoutTextCard(card, Convert.ToString(card.Tag));
                     rowHeight = Math.Max(rowHeight, card.Height);
-                    column++;
-                    if (column >= columns)
-                    {
-                        y += rowHeight + gap;
-                        column = 0;
-                        rowHeight = 0;
-                    }
                 }
+                for (int column = 0; column < row.Count; column++)
+                    row[column].Height = rowHeight;
+                y += rowHeight + gap;
             }
-            if (column > 0) y += rowHeight + gap;
             specificationsCards.Height = y;
         }
 
