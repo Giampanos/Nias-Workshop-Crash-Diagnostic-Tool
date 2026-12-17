@@ -172,7 +172,7 @@ namespace NiasDiagnostic
                 Dock = DockStyle.Fill, BackColor = Bg, ColumnCount = 1, RowCount = 3,
                 Margin = Padding.Empty, Padding = Padding.Empty
             };
-            workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
+            workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
             workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
             shell.Controls.Add(workspace, 1, 0);
@@ -274,19 +274,20 @@ namespace NiasDiagnostic
             };
             parent.Controls.Add(header, 0, 0);
             Label eyebrow = new Label {
-                Text = "WINDOWS DIAGNOSTICS  /  LOCAL ANALYSIS", AutoSize = true,
-                Location = new Point(25, 16), ForeColor = Accent, BackColor = Bg,
+                Text = "WINDOWS DIAGNOSTICS  /  LOCAL ANALYSIS", AutoSize = true, UseMnemonic = false,
+                Location = new Point(25, 14), ForeColor = Accent, BackColor = Bg,
                 Font = new Font("Segoe UI Semibold", 8F)
             };
             header.Controls.Add(eyebrow);
             pageTitle = new Label {
-                Text = "System health", Location = new Point(25, 35), Size = new Size(650, 39),
+                Text = "System health", AutoSize = true, UseMnemonic = false,
+                Location = new Point(25, 32),
                 ForeColor = TextColor, BackColor = Bg, Font = new Font("Segoe UI Semibold", 23F)
             };
             header.Controls.Add(pageTitle);
             pageSubtitle = new Label {
                 Text = "Understand unexpected restarts and blue screens.",
-                Location = new Point(26, 80), Size = new Size(700, 24),
+                Location = new Point(26, 84), Size = new Size(700, 24), UseMnemonic = false,
                 ForeColor = Muted, BackColor = Bg, AutoEllipsis = true
             };
             header.Controls.Add(pageSubtitle);
@@ -298,6 +299,10 @@ namespace NiasDiagnostic
             header.Resize += delegate {
                 scanButton.Left = Math.Max(25, header.ClientSize.Width - scanButton.Width - 25);
             };
+            pageTitle.SizeChanged += delegate {
+                pageSubtitle.Top = pageTitle.Bottom + 2;
+            };
+            pageSubtitle.Top = pageTitle.Bottom + 2;
             scanButton.BringToFront();
         }
 
@@ -309,7 +314,7 @@ namespace NiasDiagnostic
             };
             Label text = new Label {
                 Text = "Standard user mode: crash dumps and MEMORY.DMP may be unreadable.",
-                Dock = DockStyle.Fill, ForeColor = Amber, BackColor = banner.BackColor,
+                Dock = DockStyle.Fill, UseMnemonic = false, ForeColor = Amber, BackColor = banner.BackColor,
                 TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
             banner.Controls.Add(text);
@@ -360,7 +365,7 @@ namespace NiasDiagnostic
             Panel filterRow = new Panel { Dock = DockStyle.Fill, BackColor = Bg };
             page.Controls.Add(filterRow, 0, 2);
             scanStatus = new Label {
-                Text = "Reading Windows event logs…", Dock = DockStyle.Fill,
+                Text = "Reading Windows event logs…", Dock = DockStyle.Fill, UseMnemonic = false,
                 ForeColor = Muted, BackColor = Bg, TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true
             };
@@ -427,7 +432,7 @@ namespace NiasDiagnostic
                 Font = new Font("Segoe UI Semibold", 9F)
             });
             categoryCount = new Label {
-                Text = "0 found", Dock = DockStyle.Right, Width = 160,
+                Text = "0 found", Dock = DockStyle.Right, Width = 160, UseMnemonic = false,
                 ForeColor = Muted, BackColor = Surface, TextAlign = ContentAlignment.MiddleRight,
                 AutoEllipsis = true
             };
@@ -465,7 +470,7 @@ namespace NiasDiagnostic
             Label value = new Label {
                 Text = initial, Location = new Point(12, 24), Size = new Size(166, 34),
                 ForeColor = TextColor, BackColor = Surface, Font = new Font("Segoe UI Semibold", 15F),
-                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Cursor = Cursors.Hand
+                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand
             };
             card.Controls.Add(value);
             EventHandler handler = delegate { click(); };
@@ -529,7 +534,7 @@ namespace NiasDiagnostic
         Label AddDiagnosisText(string text, float size, Color color, int minimumHeight)
         {
             Label label = new Label {
-                Text = text, AutoSize = true, MaximumSize = new Size(DiagnosisTextWidth(), 0),
+                Text = text, AutoSize = true, UseMnemonic = false, MaximumSize = new Size(DiagnosisTextWidth(), 0),
                 MinimumSize = new Size(0, minimumHeight), ForeColor = color, BackColor = Surface,
                 Font = new Font("Segoe UI", size), Margin = new Padding(0, 0, 0, 6)
             };
@@ -563,23 +568,26 @@ namespace NiasDiagnostic
                 try { SetWindowTheme(specifications.Handle, "DarkMode_Explorer", null); } catch { }
             };
             Label eyebrow = new Label {
-                Text = "THIS PC", Location = new Point(4, 4), Size = new Size(200, 21),
+                Text = "THIS PC", AutoSize = true, UseMnemonic = false,
+                Location = new Point(4, 3),
                 ForeColor = Accent, BackColor = Bg, Font = new Font("Segoe UI Semibold", 9F)
             };
             specifications.Controls.Add(eyebrow);
             Label title = new Label {
-                Text = "Full PC specifications", Location = new Point(4, 28), Size = new Size(600, 39),
+                Text = "Full PC specifications", AutoSize = true, UseMnemonic = false,
+                Location = new Point(4, 25),
                 ForeColor = TextColor, BackColor = Bg, Font = new Font("Segoe UI Semibold", 22F)
             };
             specifications.Controls.Add(title);
             Label subtitle = new Label {
                 Text = "Processor, memory, graphics, network, and storage are collected locally.",
-                Location = new Point(5, 70), Size = new Size(700, 25), ForeColor = Muted, BackColor = Bg
+                Location = new Point(5, 76), Size = new Size(700, 25), UseMnemonic = false,
+                ForeColor = Muted, BackColor = Bg
             };
             specifications.Controls.Add(subtitle);
             specificationsStatus = new Label {
                 Text = "Open this page to collect PC specifications.",
-                Location = new Point(5, 100), Size = new Size(600, 24),
+                Location = new Point(5, 104), Size = new Size(600, 24), UseMnemonic = false,
                 ForeColor = Muted, BackColor = Bg, AutoEllipsis = true
             };
             specifications.Controls.Add(specificationsStatus);
@@ -787,7 +795,7 @@ namespace NiasDiagnostic
             AddReportButton(toolbar, "Save JSON...", delegate { SaveReport(true); }, false);
             AddReportButton(toolbar, "Open reports folder", delegate { OpenReportsFolder(); }, false);
             reportStatus = new Label {
-                Text = "Run diagnostics to generate a report.", Dock = DockStyle.Fill,
+                Text = "Run diagnostics to generate a report.", Dock = DockStyle.Fill, UseMnemonic = false,
                 ForeColor = Muted, BackColor = Bg, TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true
             };
@@ -984,7 +992,7 @@ namespace NiasDiagnostic
                 Label empty = new Label {
                     Text = "No matching events were found in this window.\r\n" +
                         "Try a wider time range or a different category.",
-                    Width = width, Height = 78, ForeColor = Muted, BackColor = Surface,
+                    Width = width, Height = 78, UseMnemonic = false, ForeColor = Muted, BackColor = Surface,
                     TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 12, 6, 6)
                 };
                 incidentList.Controls.Add(empty);
@@ -1012,7 +1020,7 @@ namespace NiasDiagnostic
                 Label title = new Label {
                     Text = e.Title, Location = new Point(15, 10), Size = new Size(width - 30, 23),
                     ForeColor = TextColor, BackColor = tileBack, Font = new Font("Segoe UI Semibold", 9.5F),
-                    AutoEllipsis = true, Cursor = Cursors.Hand, Tag = "title"
+                    AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand, Tag = "title"
                 };
                 tile.Controls.Add(title);
                 string date = e.Time == DateTime.MinValue ? "date unavailable" :
@@ -1022,7 +1030,7 @@ namespace NiasDiagnostic
                         "  ·  " + group.Events.Count + " occurrence(s)  ·  " + date,
                     Location = new Point(15, 39), Size = new Size(width - 30, 21),
                     ForeColor = Muted, BackColor = tileBack, Font = new Font("Segoe UI", 8.3F),
-                    AutoEllipsis = true, Cursor = Cursors.Hand, Tag = "detail"
+                    AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand, Tag = "detail"
                 };
                 tile.Controls.Add(detail);
                 BindIncidentClick(tile, group);
