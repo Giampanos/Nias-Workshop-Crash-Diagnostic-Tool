@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.2.0**. No installer, no telemetry, no network access.
+Version **1.2.1**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -25,9 +25,11 @@ Version **1.2.0**. No installer, no telemetry, no network access.
    minutes up to 24 months, or press **F5** to rescan.
 3. If the administrator banner is shown, choose **Restart as administrator** for
    crash-dump details. The app still works without elevation.
-4. Select an incident to read its likely cause, recommended fixes, timestamps,
-   and the structured event fields (app name, faulting module, exception code,
-   WHEA bus/device/vendor IDs, and so on).
+4. Select an incident to read its structured event fields (app name, faulting
+   module, exception code, WHEA bus/device/vendor IDs, driver names, and so on)
+   above the likely cause, recommended fixes, and timestamps. This text is
+   selectable for copying, and driver fields have **Search driver name** /
+   **Search failure driver** shortcuts that open a web search.
 5. Use **Load log XML...** on the Events page to read an Event Viewer export
    (`.xml` or `.evtx`) instead of the live logs. In Event Viewer choose
    *Save Selected Events...* as XML, then open that file here.

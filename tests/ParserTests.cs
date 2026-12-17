@@ -275,6 +275,13 @@ namespace NiasDiagnostic
             string fallback = EventLogImporter.BuildDetails(live, "");
             Check("positional details", fallback.Contains("Application: demo.exe") &&
                 fallback.Contains("Exception Code: c0000409") && fallback.Contains("fast fail"), fallback);
+            string fields = "Driver Name Length: 51\r\nDriver Name: HID\\VID_B58E&PID_9E84\r\n" +
+                "Failure Name: \\Driver\\WUDFRd";
+            Check("detail field driver", EventLogImporter.FindField(fields, "Driver Name") ==
+                "HID\\VID_B58E&PID_9E84", EventLogImporter.FindField(fields, "Driver Name"));
+            Check("detail field failure", EventLogImporter.FindField(fields, "Failure Name") ==
+                "\\Driver\\WUDFRd", EventLogImporter.FindField(fields, "Failure Name"));
+            Check("detail field missing", EventLogImporter.FindField(fields, "Vendor") == "", "expected empty");
         }
 
         static void Put(byte[] target, int offset, byte[] value)

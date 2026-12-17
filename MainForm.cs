@@ -41,7 +41,7 @@ namespace NiasDiagnostic
         readonly Dictionary<string, Button> categoryButtons = new Dictionary<string, Button>();
         readonly Dictionary<string, Panel> pages = new Dictionary<string, Panel>();
         readonly Dictionary<DiagnosticEvent, Panel> incidentTiles = new Dictionary<DiagnosticEvent, Panel>();
-        readonly List<Label> diagnosisTexts = new List<Label>();
+        readonly List<TextBox> diagnosisTexts = new List<TextBox>();
         readonly AppSettings settings;
         readonly bool elevated;
         List<DiagnosticEvent> events = new List<DiagnosticEvent>();
@@ -58,11 +58,11 @@ namespace NiasDiagnostic
         string activePage = "events";
         string activeCategory = "All Events";
 
-        Label pageTitle, pageSubtitle, scanStatus, diagnosisTitle, diagnosisCause, diagnosisFixes,
-            diagnosisDates, diagnosisDetails, reportStatus, categoryCount;
-        Button scanButton, copyGuideButton;
+        Label pageTitle, pageSubtitle, scanStatus, reportStatus, categoryCount;
+        TextBox diagnosisTitle, diagnosisCause, diagnosisFixes, diagnosisDates, diagnosisDetails;
+        Button scanButton, copyGuideButton, searchDriverButton, searchFailureButton;
         ComboBox timeRange;
-        FlowLayoutPanel incidentList, categories, diagnosisContent;
+        FlowLayoutPanel incidentList, categories, diagnosisContent, diagnosisSearchRow;
         Panel diagnosisScroll;
         TextBox reportPreview;
         Panel specifications, specificationsCards;
@@ -530,21 +530,58 @@ namespace NiasDiagnostic
                 LayoutDiagnosisText();
             };
             AddDiagnosisHeader("DIAGNOSIS");
-            diagnosisTitle = AddDiagnosisText("Select an incident", 16F, TextColor, 58);
-            AddDiagnosisHeader("LIKELY CAUSE");
-            diagnosisCause = AddDiagnosisText("Choose an incident to see its likely cause.", 9.5F, Muted, 74);
-            AddDiagnosisHeader("RECOMMENDED FIXES  •  STEP BY STEP");
-            diagnosisFixes = AddDiagnosisText("Select an event to see practical next steps.", 9.5F, TextColor, 110);
-            AddDiagnosisHeader("WHEN IT HAPPENED");
-            diagnosisDates = AddDiagnosisText("Select an event to see its date and time.", 9F, TextColor, 90);
+            diagnosisTitle = AddDiagnosisText("Select an incident", 16F, TextColor);
             AddDiagnosisHeader("EVENT DETAILS  •  LOG FIELDS");
-            diagnosisDetails = AddDiagnosisText("Select an event to see the log source and raw event fields.", 8.5F, Muted, 70);
+            diagnosisDetails = AddDiagnosisText("Select an event to see the log source and raw event fields.", 8.5F, Muted);
+            diagnosisSearchRow = new FlowLayoutPanel {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight, BackColor = Surface,
+                Margin = new Padding(0, 2, 0, 6), Padding = Padding.Empty, Visible = false
+            };
+            diagnosisContent.Controls.Add(diagnosisSearchRow);
+            searchDriverButton = MakeDiagnosisSearchButton("Search driver name ↗");
+            searchDriverButton.Click += delegate {
+                SearchOnline(Convert.ToString(searchDriverButton.Tag), " driver");
+            };
+            diagnosisSearchRow.Controls.Add(searchDriverButton);
+            searchFailureButton = MakeDiagnosisSearchButton("Search failure driver ↗");
+            searchFailureButton.Click += delegate {
+                SearchOnline(Convert.ToString(searchFailureButton.Tag), " driver");
+            };
+            diagnosisSearchRow.Controls.Add(searchFailureButton);
+            AddDiagnosisHeader("LIKELY CAUSE");
+            diagnosisCause = AddDiagnosisText("Choose an incident to see its likely cause.", 9.5F, Muted);
+            AddDiagnosisHeader("RECOMMENDED FIXES  •  STEP BY STEP");
+            diagnosisFixes = AddDiagnosisText("Select an event to see practical next steps.", 9.5F, TextColor);
+            AddDiagnosisHeader("WHEN IT HAPPENED");
+            diagnosisDates = AddDiagnosisText("Select an event to see its date and time.", 9F, TextColor);
             copyGuideButton = MakeButton("Copy guide & event details", Card, TextColor);
             copyGuideButton.Dock = DockStyle.Fill;
             copyGuideButton.Margin = new Padding(8, 4, 8, 4);
             copyGuideButton.Enabled = false;
             copyGuideButton.Click += delegate { CopyDiagnosis(); };
             layout.Controls.Add(copyGuideButton, 0, 1);
+        }
+
+        static Button MakeDiagnosisSearchButton(string text)
+        {
+            Button button = MakeButton(text, Card, TextColor);
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.MinimumSize = new Size(0, 30);
+            button.Margin = new Padding(0, 0, 7, 0);
+            button.Padding = new Padding(6, 0, 6, 0);
+            button.Font = new Font("Segoe UI Semibold", 8F);
+            return button;
+        }
+
+        void SearchOnline(string query, string suffix)
+        {
+            query = (query ?? "").Trim();
+            if (query.Length == 0) return;
+            string url = "https://www.google.com/search?q=" +
+                Uri.EscapeDataString(query + (suffix ?? ""));
+            LaunchTool(url, "", false, "driver search");
         }
 
         void AddDiagnosisHeader(string text)
@@ -555,16 +592,21 @@ namespace NiasDiagnostic
             });
         }
 
-        Label AddDiagnosisText(string text, float size, Color color, int minimumHeight)
+        TextBox AddDiagnosisText(string text, float size, Color color)
         {
-            Label label = new Label {
-                Text = text, AutoSize = true, UseMnemonic = false, MaximumSize = new Size(DiagnosisTextWidth(), 0),
-                MinimumSize = new Size(0, minimumHeight), ForeColor = color, BackColor = Surface,
-                Font = new Font("Segoe UI", size), Margin = new Padding(0, 0, 0, 6)
+            TextBox box = new TextBox {
+                Text = text, Multiline = true, ReadOnly = true, AutoSize = false,
+                WordWrap = true, ScrollBars = ScrollBars.None, BorderStyle = BorderStyle.None,
+                ShortcutsEnabled = true, TabStop = true, ForeColor = color, BackColor = Surface,
+                Font = new Font("Segoe UI", size), Margin = new Padding(0, 0, 0, 6),
+                Width = DiagnosisTextWidth()
             };
-            diagnosisContent.Controls.Add(label);
-            diagnosisTexts.Add(label);
-            return label;
+            box.HandleCreated += delegate {
+                try { SetWindowTheme(box.Handle, "DarkMode_Explorer", null); } catch { }
+            };
+            diagnosisContent.Controls.Add(box);
+            diagnosisTexts.Add(box);
+            return box;
         }
 
         int DiagnosisTextWidth()
@@ -577,12 +619,23 @@ namespace NiasDiagnostic
         void LayoutDiagnosisText()
         {
             int width = DiagnosisTextWidth();
-            foreach (Label label in diagnosisTexts)
+            foreach (TextBox box in diagnosisTexts)
             {
-                label.MaximumSize = new Size(width, 0);
-                label.Width = width;
+                box.Width = width;
+                box.Height = MeasureDiagnosisTextHeight(box, width);
             }
+            if (diagnosisSearchRow != null) diagnosisSearchRow.MaximumSize = new Size(width, 0);
             if (diagnosisContent != null) diagnosisContent.PerformLayout();
+        }
+
+        static int MeasureDiagnosisTextHeight(TextBox box, int width)
+        {
+            string text = box.Text ?? "";
+            if (text.Length == 0) return 20;
+            Size measured = TextRenderer.MeasureText(text, box.Font,
+                new Size(Math.Max(40, width - 4), int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
+            return Math.Max(20, measured.Height + 4);
         }
 
         Panel BuildSpecificationsPage()
@@ -1147,6 +1200,17 @@ namespace NiasDiagnostic
                 group.Events.OrderByDescending(item => item.Time)
                     .Select(item => Guidance.FormatDate(item.Time, true)).ToArray());
             diagnosisDetails.Text = FormatEventDetails(e);
+            string driverName = EventLogImporter.FindField(e.Details, "Driver Name");
+            if (driverName.Length == 0)
+                driverName = EventLogImporter.FindField(e.Details, "Driver");
+            string failureName = EventLogImporter.FindField(e.Details, "Failure Name");
+            bool hasDriver = driverName.Length > 0;
+            bool hasFailure = failureName.Length > 0;
+            searchDriverButton.Tag = driverName;
+            searchDriverButton.Visible = hasDriver;
+            searchFailureButton.Tag = failureName;
+            searchFailureButton.Visible = hasFailure;
+            diagnosisSearchRow.Visible = hasDriver || hasFailure;
             LayoutDiagnosisText();
             diagnosisScroll.AutoScrollPosition = new Point(0, 0);
             copyGuideButton.Enabled = true;
@@ -1177,6 +1241,12 @@ namespace NiasDiagnostic
             diagnosisFixes.Text = "Select an event to see practical next steps.";
             diagnosisDates.Text = "Select an event to see its date and time.";
             diagnosisDetails.Text = "Select an event to see the log source and raw event fields.";
+            if (diagnosisSearchRow != null)
+            {
+                searchDriverButton.Tag = "";
+                searchFailureButton.Tag = "";
+                diagnosisSearchRow.Visible = false;
+            }
             copyGuideButton.Enabled = false;
             LayoutDiagnosisText();
         }

@@ -336,6 +336,19 @@ namespace NiasDiagnostic
             return null;
         }
 
+        public static string FindField(string details, string label)
+        {
+            if (string.IsNullOrEmpty(details) || string.IsNullOrEmpty(label)) return "";
+            string prefix = label + ":";
+            foreach (string line in details.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return trimmed.Substring(prefix.Length).Trim();
+            }
+            return "";
+        }
+
         static string CleanValue(string value)
         {
             if (string.IsNullOrEmpty(value)) return "";
