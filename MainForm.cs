@@ -260,14 +260,15 @@ namespace NiasDiagnostic
             catch { }
             brand.Controls.Add(mark);
             layout.Controls.Add(brand, 0, 0);
+            int menuSide = (280 - 198) / 2;
             FlowLayoutPanel menu = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, BackColor = Surface, FlowDirection = FlowDirection.TopDown,
-                WrapContents = false, Padding = new Padding(10, 12, 8, 0)
+                WrapContents = false, Padding = new Padding(menuSide, 12, 0, 0)
             };
             layout.Controls.Add(menu, 0, 1);
             menu.Controls.Add(new Label {
-                Text = "MONITOR", Width = 190, Height = 28, ForeColor = Color.FromArgb(105, 113, 124),
-                BackColor = Surface, Padding = new Padding(9, 8, 0, 0),
+                Text = "MONITOR", Width = 198, Height = 28, ForeColor = Color.FromArgb(105, 113, 124),
+                BackColor = Surface, Padding = new Padding(10, 8, 0, 0),
                 Font = new Font("Segoe UI Semibold", 8F)
             });
             AddNav(menu, "events", "◈   Crash & Restart");
