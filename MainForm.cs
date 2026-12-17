@@ -874,6 +874,18 @@ namespace NiasDiagnostic
                 { "WinDbg dump-analysis guide", "Open Microsoft’s dump-analysis guide.", "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/analyzing-a-kernel-mode-dump-file-with-windbg", "", "false" },
                 { "BlueScreenView (NirSoft)", "Open the publisher’s page for this optional utility.", "https://www.nirsoft.net/utils/blue_screen_view.html", "", "false" }
             });
+            AddToolGroup(page, "THIRD-PARTY UTILITIES", new string[,] {
+                { "WhoCrashed (Resplendence)", "Reads crash dumps and gives a plain-English driver suspect list; complements BlueScreenView.", "https://www.resplendence.com/whocrashed", "", "false" },
+                { "MemTest86 (PassMark)", "Deeper bootable RAM test than Windows Memory Diagnostic; run from a USB stick before replacing hardware.", "https://www.memtest86.com/", "", "false" },
+                { "CrystalDiskInfo", "Readable SMART/NVMe drive health, temperature, and wear.", "https://crystalmark.info/en/software/crystaldiskinfo/", "", "false" },
+                { "HWiNFO", "Temperatures, voltages, fan speeds, and power sensors.", "https://www.hwinfo.com/", "", "false" },
+                { "GPU-Z", "GPU temperatures, clocks, power draw, BIOS, and driver details.", "https://www.techpowerup.com/gpuz/", "", "false" },
+                { "LatencyMon", "Identifies drivers causing DPC latency, stutter, or audio dropouts.", "https://www.resplendence.com/latencymon", "", "false" },
+                { "Display Driver Uninstaller (DDU)", "Advanced: clean GPU driver removal. Use Safe Mode and have the driver installer ready first.", "https://www.wagnardsoft.com/", "", "false" },
+                { "OCCT", "Advanced stress test for CPU, GPU, RAM, and power; monitor temperatures and back up important files first.", "https://www.ocbase.com/", "", "false" },
+                { "Prime95", "Advanced CPU/RAM torture test; can overheat hardware, so monitor temperatures and stop if unstable.", "https://www.mersenne.org/download/", "", "false" },
+                { "FurMark", "Advanced GPU stress test; heats the GPU quickly, so check cooling and stop if artifacts appear.", "https://geeks3d.com/furmark/", "", "false" }
+            });
             Label note = new Label {
                 Text = "Repair actions can change Windows files or settings and may request administrator approval.",
                 AutoSize = true, ForeColor = Muted, BackColor = Bg, Margin = new Padding(2, 4, 2, 10)

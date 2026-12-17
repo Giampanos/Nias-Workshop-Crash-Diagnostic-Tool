@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.3.0**. No installer, no telemetry, no network access.
+Version **1.4.0**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -38,7 +38,9 @@ Version **1.3.0**. No installer, no telemetry, no network access.
    Manager, System Configuration, System Restore, DXDiag, DISM/chkdsk/SFC,
    powercfg sleep and wake reports, driver lists, problem-device and drive-health
    PowerShell checks, crash-dump folders, WER archive/queue, Startup folders,
-   and more), or **Report** to copy, save as text, or save as JSON.
+   and a Third-party Utilities column with optional links such as WhoCrashed,
+   MemTest86, CrystalDiskInfo, HWiNFO, GPU-Z, LatencyMon, DDU, OCCT, Prime95,
+   and FurMark), or **Report** to copy, save as text, or save as JSON.
 
 ## What it scans
 
@@ -76,7 +78,8 @@ blue screens.
 - Everything runs locally and read-only.
 - No accounts, telemetry, analytics, or background services.
 - The report is written only when you copy or save it.
-- Tool shortcuts open Windows utilities or vendor documentation in your browser.
+- Tool shortcuts open Windows utilities, vendor documentation, or optional
+  third-party utility pages in your browser.
 
 ## Reports and settings
 
