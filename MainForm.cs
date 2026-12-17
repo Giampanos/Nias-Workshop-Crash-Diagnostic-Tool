@@ -125,9 +125,14 @@ namespace NiasDiagnostic
             timeRange.SelectedIndex = index;
             suppressRangeChange = false;
 
-            // Always open maximized so the incidents list and diagnosis pane have
-            // the full working area without the user having to resize the window.
-            WindowState = FormWindowState.Maximized;
+            // Open as a large centered window covering about 3/5 of the screen.
+            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            int width = Math.Min(area.Width, Math.Max(MinimumSize.Width, (int)Math.Round(area.Width * 0.6)));
+            int height = Math.Min(area.Height, Math.Max(MinimumSize.Height, (int)Math.Round(area.Height * 0.6)));
+            WindowState = FormWindowState.Normal;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(area.Left + (area.Width - width) / 2,
+                area.Top + (area.Height - height) / 2, width, height);
         }
 
         void ApplyDarkWindowTheme()
