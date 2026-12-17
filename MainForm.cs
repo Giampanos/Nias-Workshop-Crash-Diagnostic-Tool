@@ -1214,17 +1214,17 @@ namespace NiasDiagnostic
                     Dock = DockStyle.Left, Width = 3, BackColor = SeverityColor(e.Level)
                 };
                 tile.Controls.Add(stripe);
+                string date = e.Time == DateTime.MinValue ? "date unavailable" :
+                    Guidance.FormatDate(e.Time, false);
                 Label title = new Label {
-                    Text = e.Title, Location = new Point(15, 10), Size = new Size(width - 30, 23),
+                    Text = e.Title + " - " + date, Location = new Point(15, 10), Size = new Size(width - 30, 23),
                     ForeColor = TextColor, BackColor = tileBack, Font = new Font("Segoe UI Semibold", 9.5F),
                     AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand, Tag = "title"
                 };
                 tile.Controls.Add(title);
-                string date = e.Time == DateTime.MinValue ? "date unavailable" :
-                    Guidance.FormatDate(e.Time, false);
                 Label detail = new Label {
                     Text = e.Provider + "  ·  " + (e.Log == "Dump" ? "Crash dump" : "Event " + e.Id) +
-                        "  ·  " + group.Events.Count + " occurrence(s)  ·  " + date,
+                        "  ·  " + group.Events.Count + " occurrence(s)",
                     Location = new Point(15, 39), Size = new Size(width - 30, 21),
                     ForeColor = Muted, BackColor = tileBack, Font = new Font("Segoe UI", 8.3F),
                     AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand, Tag = "detail"
