@@ -208,24 +208,34 @@ namespace NiasDiagnostic
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
             parent.Controls.Add(layout);
             Panel brand = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
-            Label mark = new Label {
-                Text = "N", Location = new Point(18, 25), Size = new Size(42, 46),
-                BackColor = Accent, ForeColor = Color.FromArgb(6, 16, 13),
-                TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI Semibold", 18F)
+            PictureBox mark = new PictureBox {
+                Location = new Point(14, 23), Size = new Size(52, 50),
+                BackColor = Surface, SizeMode = PictureBoxSizeMode.Zoom
             };
+            try
+            {
+                using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream(
+                    "NiasDiagnostic.brand-logo.png"))
+                {
+                    if (stream != null)
+                        using (Image image = Image.FromStream(stream))
+                            mark.Image = new Bitmap(image);
+                }
+            }
+            catch { }
             brand.Controls.Add(mark);
             Label brandName = new Label {
-                Text = "NIAS WORKSHOP", Location = new Point(70, 25), AutoSize = true, UseMnemonic = false,
+                Text = "NIAS WORKSHOP", Location = new Point(74, 31), AutoSize = true, UseMnemonic = false,
                 BackColor = Surface, ForeColor = TextColor, Font = new Font("Segoe UI Semibold", 9F)
             };
             brand.Controls.Add(brandName);
             Label brandSuite = new Label {
-                Text = "DIAGNOSTIC SUITE", Location = new Point(70, 50), AutoSize = true, UseMnemonic = false,
+                Text = "DIAGNOSTIC TOOL", Location = new Point(74, 54), AutoSize = true, UseMnemonic = false,
                 BackColor = Surface, ForeColor = Muted, Font = new Font("Segoe UI", 8F)
             };
             brand.Controls.Add(brandSuite);
-            brandName.SizeChanged += delegate { brandSuite.Top = brandName.Bottom + 1; };
-            brandSuite.Top = brandName.Bottom + 1;
+            brandName.SizeChanged += delegate { brandSuite.Top = brandName.Bottom + 2; };
+            brandSuite.Top = brandName.Bottom + 2;
             layout.Controls.Add(brand, 0, 0);
             FlowLayoutPanel menu = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, BackColor = Surface, FlowDirection = FlowDirection.TopDown,

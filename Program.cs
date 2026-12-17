@@ -13,9 +13,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Windows crash and restart diagnostics")]
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyProduct("Nias Workshop Diagnostic Tool")]
-[assembly: AssemblyVersion("1.4.9.0")]
-[assembly: AssemblyFileVersion("1.4.9.0")]
-[assembly: AssemblyInformationalVersion("1.4.9")]
+[assembly: AssemblyVersion("1.4.10.0")]
+[assembly: AssemblyFileVersion("1.4.10.0")]
+[assembly: AssemblyInformationalVersion("1.4.10")]
 
 namespace NiasDiagnostic
 {

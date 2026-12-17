@@ -29,6 +29,8 @@ $args = @(
 )
 $icon = Join-Path $root 'app.ico'
 if (Test-Path $icon) { $args += ('/win32icon:"' + $icon + '"') }
+$logo = Join-Path $root 'brand-logo.png'
+if (Test-Path $logo) { $args += ('/resource:"' + $logo + '",NiasDiagnostic.brand-logo.png') }
 $args += $sources
 
 Write-Host 'Compiling the Nias Workshop Diagnostic Tool...'
