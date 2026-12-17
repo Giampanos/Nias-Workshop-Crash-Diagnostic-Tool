@@ -543,11 +543,13 @@ namespace NiasDiagnostic
             searchDriverButton.Click += delegate {
                 SearchOnline(Convert.ToString(searchDriverButton.Tag), " driver");
             };
+            searchDriverButton.MouseWheel += DiagnosisMouseWheel;
             diagnosisSearchRow.Controls.Add(searchDriverButton);
             searchFailureButton = MakeDiagnosisSearchButton("Search failure driver ↗");
             searchFailureButton.Click += delegate {
                 SearchOnline(Convert.ToString(searchFailureButton.Tag), " driver");
             };
+            searchFailureButton.MouseWheel += DiagnosisMouseWheel;
             diagnosisSearchRow.Controls.Add(searchFailureButton);
             AddDiagnosisHeader("LIKELY CAUSE");
             diagnosisCause = AddDiagnosisText("Choose an incident to see its likely cause.", 9.5F, Muted);
@@ -560,7 +562,24 @@ namespace NiasDiagnostic
             copyGuideButton.Margin = new Padding(8, 4, 8, 4);
             copyGuideButton.Enabled = false;
             copyGuideButton.Click += delegate { CopyDiagnosis(); };
+            copyGuideButton.MouseWheel += DiagnosisMouseWheel;
             layout.Controls.Add(copyGuideButton, 0, 1);
+        }
+
+        // Selectable read-only text boxes swallow mouse-wheel messages, so forward
+        // wheel input from the diagnosis pane's children to the scrolling panel.
+        void DiagnosisMouseWheel(object sender, MouseEventArgs e)
+        {
+            if (diagnosisScroll == null || e.Delta == 0) return;
+            int lines = SystemInformation.MouseWheelScrollLines;
+            if (lines <= 0) lines = 3;
+            int step = lines * 18;
+            int amount = (e.Delta / 120) * step;
+            if (amount == 0) amount = e.Delta > 0 ? step : -step;
+            int current = -diagnosisScroll.AutoScrollPosition.Y;
+            int max = Math.Max(0, diagnosisScroll.DisplayRectangle.Height - diagnosisScroll.ClientSize.Height);
+            int target = Math.Max(0, Math.Min(max, current - amount));
+            diagnosisScroll.AutoScrollPosition = new Point(0, target);
         }
 
         static Button MakeDiagnosisSearchButton(string text)
@@ -586,10 +605,11 @@ namespace NiasDiagnostic
 
         void AddDiagnosisHeader(string text)
         {
-            diagnosisContent.Controls.Add(new Label {
+            Label header = new Label {
                 Text = text, AutoSize = true, ForeColor = Accent, BackColor = Surface,
                 Font = new Font("Segoe UI Semibold", 8F), Margin = new Padding(0, 12, 0, 5)
-            });
+            };
+            diagnosisContent.Controls.Add(header);
         }
 
         TextBox AddDiagnosisText(string text, float size, Color color)
@@ -604,6 +624,7 @@ namespace NiasDiagnostic
             box.HandleCreated += delegate {
                 try { SetWindowTheme(box.Handle, "DarkMode_Explorer", null); } catch { }
             };
+            box.MouseWheel += DiagnosisMouseWheel;
             diagnosisContent.Controls.Add(box);
             diagnosisTexts.Add(box);
             return box;
