@@ -1,6 +1,6 @@
 # Nias Workshop Diagnostic Tool
 
-[![build](https://github.com/Giampanos/Tool/actions/workflows/build.yml/badge.svg)](https://github.com/Giampanos/Tool/actions/workflows/build.yml)
+[![build](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/actions/workflows/build.yml/badge.svg)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/actions/workflows/build.yml)
 
 A small, portable Windows diagnostics app that explains unexpected restarts, blue
 screens, application crashes, and hardware/storage warnings. It reads the Windows
