@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.0**. No installer, no telemetry, no network access.
+Version **1.4.1**. No installer, no telemetry, no network access.
 
 ## Requirements
 
