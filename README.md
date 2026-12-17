@@ -11,6 +11,8 @@ step-by-step fixes.
 
 Version **1.4.17**. No installer, no telemetry, no network access.
 
+Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
+
 ## Download
 
 **[Download Nias-Workshop-Diagnostic-Tool.exe](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe)**
