@@ -1,6 +1,6 @@
 # Nias Workshop Diagnostic Tool
 
-[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias%20Workshop%20Diagnostic%20Tool.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe)
 [![build](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/actions/workflows/build.yml/badge.svg)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/actions/workflows/build.yml)
 
 A small, portable Windows diagnostics app that explains unexpected restarts, blue
@@ -13,7 +13,7 @@ Version **1.4.17**. No installer, no telemetry, no network access.
 
 ## Download
 
-**[Download Nias Workshop Diagnostic Tool.exe](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias%20Workshop%20Diagnostic%20Tool.exe)**
+**[Download Nias-Workshop-Diagnostic-Tool.exe](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe)**
 
 The link always points to the executable attached to the latest GitHub release.
 
