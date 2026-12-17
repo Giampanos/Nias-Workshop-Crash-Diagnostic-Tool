@@ -125,20 +125,9 @@ namespace NiasDiagnostic
             timeRange.SelectedIndex = index;
             suppressRangeChange = false;
 
-            if (settings.Loaded && AppSettings.IsOnScreen(settings.Bounds))
-            {
-                StartPosition = FormStartPosition.Manual;
-                Bounds = settings.Bounds;
-            }
-            else
-            {
-                Rectangle area = Screen.PrimaryScreen.WorkingArea;
-                if (area.Width < Width + 40 || area.Height < Height + 40)
-                    WindowState = FormWindowState.Maximized;
-                else
-                    StartPosition = FormStartPosition.CenterScreen;
-            }
-            if (settings.Maximized) WindowState = FormWindowState.Maximized;
+            // Always open maximized so the incidents list and diagnosis pane have
+            // the full working area without the user having to resize the window.
+            WindowState = FormWindowState.Maximized;
         }
 
         void ApplyDarkWindowTheme()
