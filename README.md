@@ -10,6 +10,12 @@ step-by-step fixes.
 
 Version **1.4.17**. No installer, no telemetry, no network access.
 
+## Download
+
+**[Download Nias Workshop Diagnostic Tool.exe](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/raw/main/Nias%20Workshop%20Diagnostic%20Tool.exe)**
+
+The link always points to the latest executable on the `main` branch.
+
 ## Requirements
 
 - Windows 10 or Windows 11 (64-bit recommended).
