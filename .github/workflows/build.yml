@@ -1,0 +1,40 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Build the application
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Run the parser tests
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\test.ps1
+
+      - name: Upload the executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nias-Workshop-Diagnostic-Tool
+          path: dist/Nias Workshop Diagnostic Tool.exe
+          if-no-files-found: error
+
+      - name: Publish a GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Nias Workshop Diagnostic Tool.exe
+          generate_release_notes: true

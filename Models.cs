@@ -6,12 +6,16 @@ namespace NiasDiagnostic
     public sealed class DiagnosticEvent
     {
         public int Id;
-        public string Provider;
-        public string Level;
-        public string Message;
+        public string Log = "";
+        public string Provider = "";
+        public string Level = "";
+        public string Message = "";
         public DateTime Time;
-        public string Category;
-        public string Title;
+        public string Category = "";
+        public string Title = "";
+        public int BugCheck;
+        public string DumpPath = "";
+        public readonly List<string> Data = new List<string>();
     }
 
     public sealed class EventGroup

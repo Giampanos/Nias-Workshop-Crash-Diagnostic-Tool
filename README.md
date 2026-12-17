@@ -1,12 +1,139 @@
 # Nias Workshop Diagnostic Tool
 
-The main .NET Framework WinForms edition includes Crash & Restart, PC Specifications,
-System & Tools, and Report pages.
+[![build](https://github.com/Giampanos/Tool/actions/workflows/build.yml/badge.svg)](https://github.com/Giampanos/Tool/actions/workflows/build.yml)
+
+A small, portable Windows diagnostics app that explains unexpected restarts, blue
+screens, application crashes, and hardware/storage warnings. It reads the Windows
+System and Application event logs, inspects crash-dump headers, collects local PC
+specifications, and writes a plain-language report with likely causes and
+step-by-step fixes.
+
+Version **1.1.0**. No installer, no telemetry, no network access.
+
+## Requirements
+
+- Windows 10 or Windows 11 (64-bit recommended).
+- The .NET Framework 4.x runtime that ships with Windows (the build uses the
+  in-box C# 5 compiler).
+- Administrator rights are optional. They are only needed to read
+  `C:\Windows\Minidump` and `C:\Windows\MEMORY.DMP`.
+
+## Quick start
+
+1. Run `Nias Workshop Diagnostic Tool.exe`.
+2. The app scans the last 7 days automatically. Use the time-range box for 5
+   minutes up to 24 months, or press **F5** to rescan.
+3. If the administrator banner is shown, choose **Restart as administrator** for
+   crash-dump details. The app still works without elevation.
+4. Select an incident to read its likely cause, recommended fixes, and timestamps.
+5. Open **PC Specifications** for local hardware details, or **Report** to copy,
+   save as text, or save as JSON.
+
+## What it scans
+
+- **System log:** Kernel-Power 41/42/107, EventLog 6005/6006/6008/6013,
+  User32 1074, WHEA 17/18/46/47, Disk/NTFS/StorPort storage events, Kernel-PnP
+  219, Service Control Manager 7000/7001/7026, display-driver reset 4101, dump
+  failure 161, and more.
+- **Application log:** Application Error 1000, Windows Error Reporting 1001,
+  Application Hang 1002, and .NET Runtime 1026.
+- **Crash dumps:** `MEMORY.DMP` (`PAGE` header, 32/64-bit) and `*.dmp` minidumps
+  (`MDMP`, BugCheckInformation stream). Dumps that already have a matching
+  blue-screen event within 30 minutes are merged instead of duplicated.
+- **PC specifications:** Windows build and uptime, processor clocks/socket,
+  memory modules and slots, motherboard/BIOS, graphics VRAM/driver/resolution,
+  network link speed/IP/gateway/DNS, and physical disks with per-volume free
+  space. Virtual and network volumes are labelled separately.
+
+Bug-check codes are parsed from event data where possible, so localized Windows
+messages do not break detection. Application crash reports are never treated as
+blue screens.
+
+## Privacy
+
+- Everything runs locally and read-only.
+- No accounts, telemetry, analytics, or background services.
+- The report is written only when you copy or save it.
+- Tool shortcuts open Windows utilities or vendor documentation in your browser.
+
+## Reports and settings
+
+- Reports default to `Documents\Nias Workshop Diagnostic Tool`.
+- Report text is UTF-8 with a BOM so Notepad and Excel read it correctly.
+- JSON reports are available from the Report page or `--json`.
+- Window position, size, and time range are stored in
+  `%LOCALAPPDATA%\Nias Workshop Diagnostic Tool\settings.txt`.
+- Unhandled errors are logged to
+  `%LOCALAPPDATA%\Nias Workshop Diagnostic Tool\error.log`.
+
+## Command line
+
+```text
+"Nias Workshop Diagnostic Tool.exe"                          Start the graphical app
+"Nias Workshop Diagnostic Tool.exe" --report [path]          Scan and write a text report
+"Nias Workshop Diagnostic Tool.exe" --days 90 --report       Scan a wider time window
+"Nias Workshop Diagnostic Tool.exe" --json --report [path]   Write a JSON report
+"Nias Workshop Diagnostic Tool.exe" --help                   Show usage
+```
+
+If `path` is a folder (or omitted), the report goes to that folder (or
+`Documents\Nias Workshop Diagnostic Tool`) with a timestamped name.
 
 ## Build
 
-Run `build.ps1` in PowerShell. It compiles the `.cs` files with Windows' .NET
-Framework C# compiler, like the CrashScope project, and puts
-`Nias Workshop Diagnostic Tool.exe` on the Desktop.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
 
-Windows 11 includes the .NET Framework 4.x runtime this build uses.
+The build compiles every `.cs` file with the in-box .NET Framework compiler,
+embeds the multi-size icon, writes `dist\Nias Workshop Diagnostic Tool.exe`,
+copies it to the Desktop, and refreshes the repository copy.
+
+Run the dependency-free parser and classification tests with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test.ps1
+```
+
+Regenerate the multi-size icon with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\make-icon.ps1 -OutputPath .\app.ico
+```
+
+## Project layout
+
+```text
+Models.cs           Event and group data classes
+Scanner.cs          Event-log scanning, noise filtering, categories, grouping
+CrashParser.cs      PAGE/MDMP dump-header parsing and numeric helpers
+Guidance.cs         Likely-cause and fix text for each category
+ReportBuilder.cs    Plain-text and JSON reports
+SystemInfoProbe.cs  Parallel Windows/processor/motherboard probes
+SpecProbe.cs        Memory and graphics details
+StorageProbe.cs     Physical disks, volumes, free space, virtual volumes
+NetworkProbe.cs     Adapter link speed, IP, gateway, DNS, DHCP
+DumpProbe.cs        Dump discovery, matching, admin check
+Settings.cs         Window/range persistence
+MainForm.cs         Dark WinForms interface
+Program.cs          Entry point, CLI, exception logging
+tests\ParserTests.cs
+app.manifest        DPI awareness, Windows compatibility, asInvoker
+make-icon.ps1       Generates the multi-size N app icon
+build.ps1           Builds dist\Nias Workshop Diagnostic Tool.exe
+test.ps1            Builds and runs the tests
+```
+
+## Limitations
+
+- **Unsigned executable.** SmartScreen may warn that the publisher is unknown.
+  Choose *More info > Run anyway*, or build the exe yourself.
+- The app reads the event logs Windows retained. Cleared logs or a short window
+  can miss an older crash.
+- Dump parsing reads headers only. Use WinDbg with `!analyze -v` for driver-level
+  stack analysis; the System & Tools page links to Microsoft's guide.
+- Guidance is general and heuristic, not a guarantee. Repeated identical crashes
+  or fatal WHEA errors can indicate failing hardware; back up important files
+  before stress testing.
+- Some WMI classes are unavailable on older or stripped-down Windows editions;
+  those fields show as "Not reported".

@@ -15,6 +15,7 @@ namespace NiasDiagnostic
         public string FileSystem = "";
         public long TotalBytes;
         public long FreeBytes;
+        public bool Virtual;
     }
 
     public sealed class StorageDisk
@@ -54,11 +55,15 @@ namespace NiasDiagnostic
             List<StorageVolume> assigned = new List<StorageVolume>();
             foreach (StorageDisk disk in disks) assigned.AddRange(disk.Volumes);
             List<StorageVolume> other = volumes.Where(v => !assigned.Contains(v)).ToList();
+            foreach (StorageVolume volume in other) volume.Virtual = true;
 
             long diskBytes = 0;
             foreach (StorageDisk disk in disks) diskBytes += disk.SizeBytes;
             long freeBytes = 0;
-            foreach (StorageVolume volume in volumes) freeBytes += volume.FreeBytes;
+            if (assigned.Count > 0)
+                foreach (StorageVolume volume in assigned) freeBytes += volume.FreeBytes;
+            else
+                foreach (StorageVolume volume in volumes) freeBytes += volume.FreeBytes;
 
             StringBuilder sb = new StringBuilder();
             sb.Append(disks.Count == 1 ? "1 drive" : disks.Count + " drives");
@@ -66,6 +71,8 @@ namespace NiasDiagnostic
             if (volumes.Count > 0)
                 sb.Append(" \u00B7 " + (volumes.Count == 1 ? "1 volume" : volumes.Count + " volumes") +
                     " \u00B7 " + FormatSize(freeBytes) + " free");
+            if (other.Count > 0)
+                sb.Append(" \u00B7 " + other.Count + " virtual/network");
 
             bool firstDisk = true;
             foreach (StorageDisk disk in disks)
@@ -88,15 +95,15 @@ namespace NiasDiagnostic
 
                 if (disk.Volumes.Count == 0) sb.AppendLine("    No mounted volumes");
                 else foreach (StorageVolume volume in disk.Volumes)
-                    sb.AppendLine("    " + DescribeVolume(volume));
+                    sb.AppendLine("    " + DescribeVolume(volume, false));
             }
 
             if (other.Count > 0)
             {
                 sb.AppendLine();
-                sb.AppendLine("Other mounted volumes");
+                sb.AppendLine("Other volumes (virtual, network, or removable)");
                 foreach (StorageVolume volume in other)
-                    sb.AppendLine("    " + DescribeVolume(volume));
+                    sb.AppendLine("    " + DescribeVolume(volume, true));
             }
 
             return sb.ToString().TrimEnd('\r', '\n');
@@ -123,17 +130,18 @@ namespace NiasDiagnostic
                 sb.AppendLine();
                 sb.AppendLine();
                 sb.AppendLine("Disk volume " + volume.Letter);
-                sb.AppendLine("    " + DescribeVolume(volume));
+                sb.AppendLine("    " + DescribeVolume(volume, false));
             }
             return sb.ToString().TrimEnd('\r', '\n');
         }
 
-        static string DescribeVolume(StorageVolume volume)
+        static string DescribeVolume(StorageVolume volume, bool virtualVolume)
         {
             StringBuilder sb = new StringBuilder();
             sb.Append(volume.Letter);
             if (!string.IsNullOrEmpty(volume.Label)) sb.Append(" " + volume.Label);
-            sb.Append(" (" + (string.IsNullOrEmpty(volume.FileSystem) ? "unknown file system" : volume.FileSystem) + ")");
+            sb.Append(" (" + (string.IsNullOrEmpty(volume.FileSystem) ? "unknown file system" : volume.FileSystem) +
+                (virtualVolume ? ", virtual or network" : "") + ")");
             sb.Append(" \u2014 " + FormatSize(volume.FreeBytes) + " free of " + FormatSize(volume.TotalBytes));
             if (volume.TotalBytes > 0)
                 sb.Append(" (" + (volume.FreeBytes * 100.0 / volume.TotalBytes)

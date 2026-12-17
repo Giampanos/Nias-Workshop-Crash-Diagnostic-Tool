@@ -15,6 +15,7 @@ $args = @(
     '/target:winexe',
     '/platform:anycpu',
     '/langversion:5',
+    '/codepage:65001',
     '/optimize+',
     '/warn:4',
     ('/win32manifest:"' + (Join-Path $root 'app.manifest') + '"'),
@@ -34,7 +35,14 @@ Write-Host 'Compiling the Nias Workshop Diagnostic Tool...'
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed with exit code $LASTEXITCODE" }
 
 $desktop = [Environment]::GetFolderPath('Desktop')
-$desktopExe = Join-Path $desktop 'Nias Workshop Diagnostic Tool.exe'
-Copy-Item -LiteralPath $out -Destination $desktopExe -Force
+if ($desktop -and (Test-Path $desktop)) {
+    $desktopExe = Join-Path $desktop 'Nias Workshop Diagnostic Tool.exe'
+    Copy-Item -LiteralPath $out -Destination $desktopExe -Force
+    Write-Host "Copied to Desktop: $desktopExe"
+} else {
+    Write-Host 'Desktop folder not available; skipped the Desktop copy.'
+}
+$repoExe = Join-Path $root 'Nias Workshop Diagnostic Tool.exe'
+Copy-Item -LiteralPath $out -Destination $repoExe -Force
 Write-Host "Built: $out"
-Write-Host "Copied to Desktop: $desktopExe"
+Write-Host "Updated repository copy: $repoExe"

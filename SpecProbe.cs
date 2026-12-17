@@ -65,7 +65,9 @@ namespace NiasDiagnostic
                     "TotalPhysicalMemory"));
             if (installed <= 0 && parts.Count == 0) return "Not reported";
 
-            int slots = ReadMemorySlots();
+            int slots;
+            long maxCapacityKb;
+            ReadMemoryArray(out slots, out maxCapacityKb);
             StringBuilder sb = new StringBuilder();
             sb.Append(FormatBytes(installed) + " installed");
             if (slots > 0 && modules > 0)
@@ -74,6 +76,8 @@ namespace NiasDiagnostic
             else if (modules > 0)
                 sb.Append(" \u00B7 " + modules.ToString(CultureInfo.InvariantCulture) +
                     (modules == 1 ? " module" : " modules"));
+            if (maxCapacityKb > 0)
+                sb.Append(" \u00B7 max " + FormatBytes(maxCapacityKb * 1024L));
 
             if (parts.Count > 0)
             {
@@ -142,19 +146,24 @@ namespace NiasDiagnostic
             return string.Join(Environment.NewLine + Environment.NewLine, blocks.ToArray());
         }
 
-        static int ReadMemorySlots()
+        static void ReadMemoryArray(out int slots, out long maxCapacityKb)
         {
-            int slots = 0;
+            slots = 0;
+            maxCapacityKb = 0;
             try
             {
                 using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
-                    "SELECT MemoryDevices FROM Win32_PhysicalMemoryArray"))
+                    "SELECT MemoryDevices, MaxCapacity, MaxCapacityEx FROM Win32_PhysicalMemoryArray"))
                 using (ManagementObjectCollection items = searcher.Get())
                     foreach (ManagementObject item in items)
+                    {
                         slots += (int)ToLong(item["MemoryDevices"]);
+                        long capacity = ToLong(item["MaxCapacityEx"]);
+                        if (capacity <= 0) capacity = ToLong(item["MaxCapacity"]);
+                        if (capacity > maxCapacityKb) maxCapacityKb = capacity;
+                    }
             }
             catch { }
-            return slots;
         }
 
         static Dictionary<string, long> ReadDedicatedVideoMemory()
