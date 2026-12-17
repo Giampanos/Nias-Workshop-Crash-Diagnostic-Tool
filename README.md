@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.8**. No installer, no telemetry, no network access.
+Version **1.4.9**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -86,7 +86,7 @@ blue screens.
 - Reports default to `Documents\Nias Workshop Diagnostic Tool`.
 - Report text is UTF-8 with a BOM so Notepad and Excel read it correctly.
 - JSON reports are available from the Report page or `--json`.
-- The app opens as a large centered window covering about 70% of the screen
+- The app opens as a large centered window covering about 80% of the screen
   and stores the selected time range in
   `%LOCALAPPDATA%\Nias Workshop Diagnostic Tool\settings.txt`.
 - Unhandled errors are logged to

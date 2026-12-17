@@ -125,10 +125,10 @@ namespace NiasDiagnostic
             timeRange.SelectedIndex = index;
             suppressRangeChange = false;
 
-            // Open as a large centered window covering about 70% of the screen.
+            // Open as a large centered window covering about 80% of the screen.
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
-            int width = Math.Min(area.Width, Math.Max(MinimumSize.Width, (int)Math.Round(area.Width * 0.69)));
-            int height = Math.Min(area.Height, Math.Max(MinimumSize.Height, (int)Math.Round(area.Height * 0.69)));
+            int width = Math.Min(area.Width, Math.Max(MinimumSize.Width, (int)Math.Round(area.Width * 0.7935)));
+            int height = Math.Min(area.Height, Math.Max(MinimumSize.Height, (int)Math.Round(area.Height * 0.7935)));
             WindowState = FormWindowState.Normal;
             StartPosition = FormStartPosition.Manual;
             Bounds = new Rectangle(area.Left + (area.Width - width) / 2,
