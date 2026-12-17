@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.16**. No installer, no telemetry, no network access.
+Version **1.4.17**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -116,11 +116,9 @@ embeds the multi-size icon, writes `dist\Nias Workshop Diagnostic Tool.exe`,
 signs it with the installed `CN=Nias Workshop` code-signing certificate when
 present, copies it to the Desktop, and refreshes the repository copy.
 
-`signing\NiasWorkshop-CodeSigning.cer` is the public self-signed certificate.
-It is also embedded in the executable: on first launch the app adds it to the
-current user's Trusted Root and Trusted Publisher stores using `certutil`, so
-subsequent builds signed with the same certificate verify as Nias Workshop.
-To trust builds on another Windows PC without launching the app first, run:
+`signing\NiasWorkshop-CodeSigning.cer` is the public self-signed certificate
+used for local builds. The app does not modify any certificate stores. To trust
+local builds on another Windows PC, run:
 
 ```powershell
 certutil -user -addstore Root signing\NiasWorkshop-CodeSigning.cer
