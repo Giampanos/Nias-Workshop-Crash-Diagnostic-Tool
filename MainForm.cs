@@ -203,13 +203,13 @@ namespace NiasDiagnostic
                 Dock = DockStyle.Fill, BackColor = Surface, ColumnCount = 1, RowCount = 3,
                 Padding = new Padding(0, 0, 0, 0)
             };
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
             parent.Controls.Add(layout);
             Panel brand = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
             PictureBox mark = new PictureBox {
-                Location = new Point(14, 23), Size = new Size(52, 50),
+                Location = new Point(55, 12), Size = new Size(170, 170),
                 BackColor = Surface, SizeMode = PictureBoxSizeMode.Zoom
             };
             try
@@ -224,18 +224,6 @@ namespace NiasDiagnostic
             }
             catch { }
             brand.Controls.Add(mark);
-            Label brandName = new Label {
-                Text = "NIAS WORKSHOP", Location = new Point(74, 31), AutoSize = true, UseMnemonic = false,
-                BackColor = Surface, ForeColor = TextColor, Font = new Font("Segoe UI Semibold", 9F)
-            };
-            brand.Controls.Add(brandName);
-            Label brandSuite = new Label {
-                Text = "DIAGNOSTIC TOOL", Location = new Point(74, 54), AutoSize = true, UseMnemonic = false,
-                BackColor = Surface, ForeColor = Muted, Font = new Font("Segoe UI", 8F)
-            };
-            brand.Controls.Add(brandSuite);
-            brandName.SizeChanged += delegate { brandSuite.Top = brandName.Bottom + 2; };
-            brandSuite.Top = brandName.Bottom + 2;
             layout.Controls.Add(brand, 0, 0);
             FlowLayoutPanel menu = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, BackColor = Surface, FlowDirection = FlowDirection.TopDown,
