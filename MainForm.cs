@@ -810,22 +810,32 @@ namespace NiasDiagnostic
             AddToolGroup(page, "WINDOWS TOOLS", new string[,] {
                 { "Event Viewer", "Open the classic Windows event viewer.", "eventvwr.msc", "", "false" },
                 { "Reliability Monitor", "Review reliability history and crash timeline.", "perfmon.exe", "/rel", "false" },
+                { "Resource Monitor", "Live CPU, memory, disk, and network activity.", "resmon.exe", "", "false" },
+                { "Services", "Check Windows services and startup failures.", "services.msc", "", "false" },
                 { "Device Manager", "Check devices with warnings and update drivers.", "devmgmt.msc", "", "false" },
                 { "Disk Management", "Inspect disks, partitions, and volumes.", "diskmgmt.msc", "", "false" },
                 { "System Information", "View detailed hardware and Windows information.", "msinfo32.exe", "", "false" },
-                { "Windows Update", "Check for Windows and optional driver updates.", "ms-settings:windowsupdate", "", "false" }
+                { "DirectX Diagnostic (DXDiag)", "Check display, sound, and DirectX driver details.", "dxdiag.exe", "", "false" },
+                { "Windows Update", "Check for Windows and optional driver updates.", "ms-settings:windowsupdate", "", "false" },
+                { "Windows Update history", "See which updates were installed recently.", "ms-settings:windowsupdate-history", "", "false" }
             });
             AddToolGroup(page, "REPAIR & DIAGNOSTICS", new string[,] {
                 { "Memory Diagnostic", "Test RAM; Windows may ask to restart.", "mdsched.exe", "", "true" },
                 { "Check system files (SFC)", "Scan and repair protected Windows files.", "cmd.exe", "/k sfc /scannow", "true" },
+                { "DISM ScanHealth", "Check the Windows component store for corruption.", "cmd.exe", "/k DISM /Online /Cleanup-Image /ScanHealth", "true" },
                 { "Repair Windows image (DISM)", "Repair the Windows component store.", "cmd.exe", "/k DISM /Online /Cleanup-Image /RestoreHealth", "true" },
                 { "Check system drive", "Run a scan without scheduling a repair.", "cmd.exe", "/k chkdsk %SystemDrive% /scan", "true" },
-                { "Power efficiency report", "Generate a report about power and sleep issues on the Desktop.", "cmd.exe", "/k \"cd /d %USERPROFILE%\\Desktop && powercfg /energy\"", "true" }
+                { "Power efficiency report", "Generate a report about power and sleep issues on the Desktop.", "cmd.exe", "/k \"cd /d %USERPROFILE%\\Desktop && powercfg /energy\"", "true" },
+                { "System diagnostics report", "Collect a full performance and hardware health report (about 60 seconds).", "perfmon.exe", "/report", "true" },
+                { "Last wake source", "Show what device or timer last woke the PC.", "cmd.exe", "/k powercfg /lastwake", "true" }
             });
             AddToolGroup(page, "CRASH DUMPS & ANALYSIS", new string[,] {
                 { "Restart as administrator", "Relaunch with access to crash dumps and MEMORY.DMP.", "admin", "", "false" },
                 { "Open minidump folder", "Browse C:\\Windows\\Minidump, if it exists.", "explorer.exe", @"C:\Windows\Minidump", "false" },
                 { "Open MEMORY.DMP location", "Browse for the configured dump file.", "explorer.exe", @"/select,C:\Windows\MEMORY.DMP", "false" },
+                { "Open CrashDumps folder", "Browse application crash dumps for this user.", "explorer.exe", @"%LOCALAPPDATA%\CrashDumps", "false" },
+                { "Open LiveKernelReports", "Browse Windows live kernel and hardware reports.", "explorer.exe", @"C:\Windows\LiveKernelReports", "false" },
+                { "Open WER report archive", "Browse archived Windows Error Reporting crash reports.", "explorer.exe", @"%ProgramData%\Microsoft\Windows\WER\ReportArchive", "false" },
                 { "Startup and Recovery settings", "Configure dumps and automatic restart.", "SystemPropertiesAdvanced.exe", "", "true" },
                 { "WinDbg dump-analysis guide", "Open Microsoft’s dump-analysis guide.", "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/analyzing-a-kernel-mode-dump-file-with-windbg", "", "false" },
                 { "BlueScreenView (NirSoft)", "Open the publisher’s page for this optional utility.", "https://www.nirsoft.net/utils/blue_screen_view.html", "", "false" }
@@ -1534,11 +1544,13 @@ namespace NiasDiagnostic
                     RestartElevated();
                     return;
                 }
-                if (target.StartsWith("http", StringComparison.OrdinalIgnoreCase) ||
-                    target.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase))
-                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                string expandedTarget = Environment.ExpandEnvironmentVariables(target ?? "");
+                string expandedArgs = Environment.ExpandEnvironmentVariables(args ?? "");
+                if (expandedTarget.StartsWith("http", StringComparison.OrdinalIgnoreCase) ||
+                    expandedTarget.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase))
+                    Process.Start(new ProcessStartInfo(expandedTarget) { UseShellExecute = true });
                 else
-                    Process.Start(new ProcessStartInfo(target, args) {
+                    Process.Start(new ProcessStartInfo(expandedTarget, expandedArgs) {
                         UseShellExecute = true, Verb = admin ? "runas" : "open"
                     });
             }

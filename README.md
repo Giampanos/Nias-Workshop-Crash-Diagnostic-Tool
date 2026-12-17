@@ -8,7 +8,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.2.1**. No installer, no telemetry, no network access.
+Version **1.2.2**. No installer, no telemetry, no network access.
 
 ## Requirements
 
@@ -33,8 +33,10 @@ Version **1.2.1**. No installer, no telemetry, no network access.
 5. Use **Load log XML...** on the Events page to read an Event Viewer export
    (`.xml` or `.evtx`) instead of the live logs. In Event Viewer choose
    *Save Selected Events...* as XML, then open that file here.
-6. Open **PC Specifications** for local hardware details, or **Report** to copy,
-   save as text, or save as JSON.
+6. Open **PC Specifications** for local hardware details, **System & Tools** for
+   one-click Windows utilities (Resource Monitor, Services, DXDiag, DISM
+   ScanHealth, `powercfg /lastwake`, crash-dump folders, WER archive, and more),
+   or **Report** to copy, save as text, or save as JSON.
 
 ## What it scans
 
