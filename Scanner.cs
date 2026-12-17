@@ -27,6 +27,10 @@ namespace NiasDiagnostic
 
         static readonly int[] StorageEventIds = { 7, 11, 15, 51, 55, 98, 129, 140, 153 };
 
+        static readonly string[] StorageKeywords = {
+            "disk", "nvme", "storport", "storage", "ntfs", "volume"
+        };
+
         static readonly Regex NamedBugCheck = new Regex(
             @"(?:BugcheckCode|BugCheckCode|bugcheck code|bug check code|bugcheck was|bug check was|stop code)" +
             @"\s*[:=]?\s*(0x[0-9A-Fa-f]{1,8}|\d{1,10})",
@@ -41,30 +45,42 @@ namespace NiasDiagnostic
 
         public static List<DiagnosticEvent> ReadEvents(int minutes, out string note)
         {
+            return ReadEvents(minutes, null, out note);
+        }
+
+        public static List<DiagnosticEvent> ReadEvents(int minutes, Func<bool> cancelled, out string note)
+        {
             List<DiagnosticEvent> result = new List<DiagnosticEvent>();
             List<string> problems = new List<string>();
-            ReadLog("System", SystemEventIds, minutes, result, problems);
-            ReadLog("Application", ApplicationEventIds, minutes, result, problems);
+            ReadLog("System", SystemEventIds, minutes, cancelled, result, problems);
+            if (!IsCancelled(cancelled))
+                ReadLog("Application", ApplicationEventIds, minutes, cancelled, result, problems);
             note = string.Join(" ", problems.ToArray());
+            if (IsCancelled(cancelled)) return result;
             return result.OrderByDescending(e => e.Time).ToList();
         }
 
-        static void ReadLog(string logName, int[] ids, int minutes,
+        static bool IsCancelled(Func<bool> cancelled)
+        {
+            return cancelled != null && cancelled();
+        }
+
+        static void ReadLog(string logName, int[] ids, int minutes, Func<bool> cancelled,
             List<DiagnosticEvent> result, List<string> problems)
         {
             // Windows caps the number of EventID terms in one XPath query, so read
             // the list in small batches and merge them.
             const int batchSize = 16;
-            for (int offset = 0; offset < ids.Length; offset += batchSize)
+            for (int offset = 0; offset < ids.Length && !IsCancelled(cancelled); offset += batchSize)
             {
                 int count = Math.Min(batchSize, ids.Length - offset);
                 int[] batch = new int[count];
                 Array.Copy(ids, offset, batch, 0, count);
-                ReadLogBatch(logName, batch, minutes, result, problems);
+                ReadLogBatch(logName, batch, minutes, cancelled, result, problems);
             }
         }
 
-        static void ReadLogBatch(string logName, int[] ids, int minutes,
+        static void ReadLogBatch(string logName, int[] ids, int minutes, Func<bool> cancelled,
             List<DiagnosticEvent> result, List<string> problems)
         {
             try
@@ -79,7 +95,8 @@ namespace NiasDiagnostic
                 {
                     EventRecord record;
                     int read = 0;
-                    while ((record = reader.ReadEvent()) != null && read < 2500)
+                    while (!IsCancelled(cancelled) && read < 2500 &&
+                        (record = reader.ReadEvent()) != null)
                     {
                         read++;
                         using (record)
@@ -101,10 +118,6 @@ namespace NiasDiagnostic
             catch (EventLogNotFoundException)
             {
                 AddProblem(problems, "The " + logName + " log was not found.");
-            }
-            catch (EventLogException ex)
-            {
-                AddProblem(problems, "The " + logName + " log could not be read: " + ex.Message);
             }
             catch (Exception ex)
             {
@@ -178,8 +191,7 @@ namespace NiasDiagnostic
         {
             if (SystemEventIds.Contains(item.Id) || ApplicationEventIds.Contains(item.Id) ||
                 StorageEventIds.Contains(item.Id)) return true;
-            if (IsErrorLevel(item.Level) ||
-                (item.Level ?? "").IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (IsErrorLevel(item.Level) || IsWarningLevel(item.Level))
                 return true;
             string provider = (item.Provider ?? "").ToLowerInvariant();
             return provider.Contains("whea") || provider.Contains("disk") ||
@@ -307,18 +319,23 @@ namespace NiasDiagnostic
                 return "System Activity";
 
             bool storageProvider = IsStorageProvider(provider);
-            if (storageProvider || new string[] { "disk", "nvme", "storport", "storage", "ntfs", "volume" }
-                .Any(text.Contains))
+            if (storageProvider || HasStorageKeyword(text))
                 return "Storage";
 
             bool scm = provider.Contains("service control manager") || provider.Contains("scm");
             if (item.Id == 4101 || item.Id == 219 ||
                 (scm && (item.Id == 7000 || item.Id == 7001 || item.Id == 7026)))
                 return "Drivers & Services";
-            if (IsErrorLevel(item.Level) ||
-                (item.Level ?? "").IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (IsErrorLevel(item.Level) || IsWarningLevel(item.Level))
                 return "Drivers & Services";
             return "System Activity";
+        }
+
+        static bool HasStorageKeyword(string text)
+        {
+            for (int i = 0; i < StorageKeywords.Length; i++)
+                if (text.Contains(StorageKeywords[i])) return true;
+            return false;
         }
 
         static bool IsStorageProvider(string provider)
@@ -335,9 +352,7 @@ namespace NiasDiagnostic
             if (item.BugCheck != 0) return "Blue screen " + FormatCode(item.BugCheck);
             string provider = (item.Provider ?? "").ToLowerInvariant();
             string text = (provider + " " + (item.Message ?? "")).ToLowerInvariant();
-            bool storage = IsStorageProvider(provider) ||
-                new string[] { "disk", "nvme", "storport", "storage", "ntfs", "volume" }
-                    .Any(text.Contains);
+            bool storage = IsStorageProvider(provider) || HasStorageKeyword(text);
             bool scm = provider.Contains("service control manager") || provider.Contains("scm");
             bool kernelPower = provider.Contains("kernel-power");
             bool eventLogService = provider.Contains("eventlog");
@@ -375,8 +390,7 @@ namespace NiasDiagnostic
                 return item.Id == 98 ? "NTFS volume health check" :
                     "Storage device/controller warning";
             if (IsErrorLevel(item.Level)) return "Windows system error";
-            if ((item.Level ?? "").IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "Windows warning";
+            if (IsWarningLevel(item.Level)) return "Windows warning";
             return "Windows information event";
         }
 
@@ -409,6 +423,12 @@ namespace NiasDiagnostic
             if (level == null) return false;
             return level.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 level.IndexOf("critical", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsWarningLevel(string level)
+        {
+            if (level == null) return false;
+            return level.IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 }

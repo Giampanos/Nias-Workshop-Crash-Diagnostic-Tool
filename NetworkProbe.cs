@@ -40,7 +40,7 @@ namespace NiasDiagnostic
                 facts.Add(Kind(adapter));
                 string status = StatusText(adapter.Status);
                 if (!string.IsNullOrEmpty(status)) facts.Add(status);
-                if (adapter.Speed > 0) facts.Add(SpeedText(adapter.Speed));
+                if (adapter.Speed > 0) facts.Add(FormatUtil.Speed(adapter.Speed));
                 if (adapter.HasConfig) facts.Add(adapter.Dhcp ? "DHCP" : "Static IP");
                 sb.AppendLine(string.Join(" \u00B7 ", facts.ToArray()));
 
@@ -85,12 +85,12 @@ namespace NiasDiagnostic
                         {
                             NetworkAdapterInfo config = new NetworkAdapterInfo();
                             config.HasConfig = true;
-                            config.Mac = Text(item["MACAddress"]);
+                            config.Mac = WmiHelper.Text(item["MACAddress"]);
                             config.Addresses = Strings(item["IPAddress"]);
                             config.Gateways = Strings(item["DefaultIPGateway"]);
                             config.Dns = Strings(item["DNSServerSearchOrder"]);
-                            config.Dhcp = ToLong(item["DHCPEnabled"]) != 0;
-                            string index = Text(item["Index"]);
+                            config.Dhcp = WmiHelper.ToLong(item["DHCPEnabled"]) != 0;
+                            string index = WmiHelper.Text(item["Index"]);
                             if (!string.IsNullOrEmpty(index)) configs[index] = config;
                         }
                     }
@@ -105,15 +105,15 @@ namespace NiasDiagnostic
                     foreach (ManagementObject item in items)
                     {
                         NetworkAdapterInfo adapter = new NetworkAdapterInfo();
-                        adapter.Name = Text(item["Name"]);
+                        adapter.Name = WmiHelper.Text(item["Name"]);
                         if (string.IsNullOrEmpty(adapter.Name)) continue;
-                        adapter.AdapterType = Text(item["AdapterType"]);
-                        adapter.Speed = (ulong)ToLong(item["Speed"]);
-                        adapter.Status = (int)ToLong(item["NetConnectionStatus"]);
-                        adapter.Mac = Text(item["MACAddress"]);
+                        adapter.AdapterType = WmiHelper.Text(item["AdapterType"]);
+                        adapter.Speed = (ulong)WmiHelper.ToLong(item["Speed"]);
+                        adapter.Status = (int)WmiHelper.ToLong(item["NetConnectionStatus"]);
+                        adapter.Mac = WmiHelper.Text(item["MACAddress"]);
 
                         NetworkAdapterInfo config;
-                        if (configs.TryGetValue(Text(item["Index"]), out config))
+                        if (configs.TryGetValue(WmiHelper.Text(item["Index"]), out config))
                         {
                             adapter.Addresses = config.Addresses;
                             adapter.Gateways = config.Gateways;
@@ -165,35 +165,11 @@ namespace NiasDiagnostic
             }
         }
 
-        static string SpeedText(ulong bitsPerSecond)
-        {
-            if (bitsPerSecond <= 0) return "";
-            double gbps = bitsPerSecond / 1000000000.0;
-            if (gbps >= 1.0)
-                return gbps.ToString("0.##", CultureInfo.InvariantCulture) + " Gbps";
-            double mbps = bitsPerSecond / 1000000.0;
-            if (mbps >= 1.0)
-                return mbps.ToString("0.#", CultureInfo.InvariantCulture) + " Mbps";
-            return (bitsPerSecond / 1000.0).ToString("0", CultureInfo.InvariantCulture) + " Kbps";
-        }
-
         static string[] Strings(object value)
         {
             string[] values = value as string[];
             if (values == null) return new string[0];
             return values.Where(v => !string.IsNullOrEmpty(v)).ToArray();
-        }
-
-        static string Text(object value)
-        {
-            return value == null ? "" : Convert.ToString(value).Trim();
-        }
-
-        static long ToLong(object value)
-        {
-            if (value == null) return 0;
-            try { return Convert.ToInt64(value, CultureInfo.InvariantCulture); }
-            catch { return 0; }
         }
     }
 }

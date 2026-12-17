@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 using System.Globalization;
 
 namespace NiasDiagnostic
@@ -114,17 +113,6 @@ namespace NiasDiagnostic
             return detailed
                 ? time.ToString("MMMM d, yyyy 'at' h:mm:ss tt", CultureInfo.InvariantCulture)
                 : time.ToString("MMM d, yyyy 'at' h:mm tt", CultureInfo.InvariantCulture);
-        }
-
-        public static Color SeverityColor(string level)
-        {
-            if (level == null) return Color.FromArgb(89, 226, 189);
-            if (level.IndexOf("critical", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                level.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Color.FromArgb(255, 119, 119);
-            if (level.IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0)
-                return Color.FromArgb(245, 189, 88);
-            return Color.FromArgb(89, 226, 189);
         }
     }
 }

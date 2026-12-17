@@ -16,9 +16,9 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nias Workshop")]
 [assembly: AssemblyProduct("Nias Workshop Diagnostic Tool")]
-[assembly: AssemblyVersion("1.4.18.0")]
-[assembly: AssemblyFileVersion("1.4.18.0")]
-[assembly: AssemblyInformationalVersion("1.4.18")]
+[assembly: AssemblyVersion("1.4.19.0")]
+[assembly: AssemblyFileVersion("1.4.19.0")]
+[assembly: AssemblyInformationalVersion("1.4.19")]
 
 namespace NiasDiagnostic
 {
@@ -120,26 +120,31 @@ namespace NiasDiagnostic
                     }
                 }
 
-                X509Certificate2 certificate = new X509Certificate2(certificateBytes);
-                bool rootMissing = !StoreHasCertificate("Root", certificate.Thumbprint);
-                bool publisherMissing = !StoreHasCertificate("TrustedPublisher", certificate.Thumbprint);
-                if (!rootMissing && !publisherMissing) return;
+                using (X509Certificate2 certificate = new X509Certificate2(certificateBytes))
+                {
+                    bool rootMissing = !StoreHasCertificate("Root", certificate.Thumbprint);
+                    bool publisherMissing = !StoreHasCertificate("TrustedPublisher", certificate.Thumbprint);
+                    if (!rootMissing && !publisherMissing) return;
 
-                string path = Path.Combine(Path.GetTempPath(),
-                    "NiasWorkshop-CodeSigning-" + certificate.Thumbprint + ".cer");
-                try
-                {
-                    File.WriteAllBytes(path, certificateBytes);
-                    if (rootMissing) InstallCertificate("Root", path);
-                    if (publisherMissing) InstallCertificate("TrustedPublisher", path);
-                }
-                finally
-                {
-                    try { if (File.Exists(path)) File.Delete(path); }
-                    catch { }
+                    string path = Path.Combine(Path.GetTempPath(),
+                        "NiasWorkshop-CodeSigning-" + certificate.Thumbprint + ".cer");
+                    try
+                    {
+                        File.WriteAllBytes(path, certificateBytes);
+                        if (rootMissing) InstallCertificate("Root", path);
+                        if (publisherMissing) InstallCertificate("TrustedPublisher", path);
+                    }
+                    finally
+                    {
+                        try { if (File.Exists(path)) File.Delete(path); }
+                        catch { }
+                    }
                 }
             }
-            catch { }
+            catch
+            {
+                // Best effort: trust-store setup must never prevent the app from starting.
+            }
         }
 
         static bool StoreHasCertificate(string storeName, string thumbprint)
@@ -173,11 +178,9 @@ namespace NiasDiagnostic
             using (Process process = Process.Start(info))
             {
                 if (process == null) return;
-                if (!process.WaitForExit(10000))
-                {
-                    try { process.Kill(); }
-                    catch { }
-                }
+                if (process.WaitForExit(10000)) return;
+                try { process.Kill(); }
+                catch { }
             }
         }
 

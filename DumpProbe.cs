@@ -65,6 +65,12 @@ namespace NiasDiagnostic
         // already have a matching blue-screen event within half an hour.
         public static List<DiagnosticEvent> CollectEvents(IList<DiagnosticEvent> existing, out string note)
         {
+            return CollectEvents(existing, null, out note);
+        }
+
+        public static List<DiagnosticEvent> CollectEvents(IList<DiagnosticEvent> existing,
+            Func<bool> cancelled, out string note)
+        {
             DumpSettings settings = ReadSettings();
             List<string> files = new List<string>();
             if (File.Exists(settings.DumpFile)) files.Add(settings.DumpFile);
@@ -94,6 +100,7 @@ namespace NiasDiagnostic
             foreach (string file in files)
             {
                 if (considered >= 12) break;
+                if (cancelled != null && cancelled()) break;
                 considered++;
                 DumpInfo dump = CrashParser.AnalyzeDump(file);
                 if (dump.BugCheck == 0)

@@ -43,12 +43,12 @@ namespace NiasDiagnostic
 
         static string DescribeWindows()
         {
-            string caption = Wmi("SELECT Caption FROM Win32_OperatingSystem", "Caption");
-            string version = Wmi("SELECT Version FROM Win32_OperatingSystem", "Version");
-            string build = Wmi("SELECT BuildNumber FROM Win32_OperatingSystem", "BuildNumber");
-            string architecture = Wmi("SELECT OSArchitecture FROM Win32_OperatingSystem", "OSArchitecture");
-            string manufacturer = Wmi("SELECT Manufacturer FROM Win32_ComputerSystem", "Manufacturer");
-            string model = Wmi("SELECT Model FROM Win32_ComputerSystem", "Model");
+            string caption = WmiHelper.TextValue("SELECT Caption FROM Win32_OperatingSystem", "Caption");
+            string version = WmiHelper.TextValue("SELECT Version FROM Win32_OperatingSystem", "Version");
+            string build = WmiHelper.TextValue("SELECT BuildNumber FROM Win32_OperatingSystem", "BuildNumber");
+            string architecture = WmiHelper.TextValue("SELECT OSArchitecture FROM Win32_OperatingSystem", "OSArchitecture");
+            string manufacturer = WmiHelper.TextValue("SELECT Manufacturer FROM Win32_ComputerSystem", "Manufacturer");
+            string model = WmiHelper.TextValue("SELECT Model FROM Win32_ComputerSystem", "Model");
             DateTime installed = DateValue("SELECT InstallDate FROM Win32_OperatingSystem", "InstallDate");
             DateTime booted = DateValue("SELECT LastBootUpTime FROM Win32_OperatingSystem", "LastBootUpTime");
 
@@ -72,12 +72,12 @@ namespace NiasDiagnostic
 
         static string DescribeProcessor()
         {
-            string name = Wmi("SELECT Name FROM Win32_Processor", "Name");
-            string cores = Wmi("SELECT NumberOfCores FROM Win32_Processor", "NumberOfCores");
-            string logical = Wmi("SELECT NumberOfLogicalProcessors FROM Win32_Processor", "NumberOfLogicalProcessors");
-            string current = Wmi("SELECT CurrentClockSpeed FROM Win32_Processor", "CurrentClockSpeed");
-            string maximum = Wmi("SELECT MaxClockSpeed FROM Win32_Processor", "MaxClockSpeed");
-            string socket = Wmi("SELECT SocketDesignation FROM Win32_Processor", "SocketDesignation");
+            string name = WmiHelper.TextValue("SELECT Name FROM Win32_Processor", "Name");
+            string cores = WmiHelper.TextValue("SELECT NumberOfCores FROM Win32_Processor", "NumberOfCores");
+            string logical = WmiHelper.TextValue("SELECT NumberOfLogicalProcessors FROM Win32_Processor", "NumberOfLogicalProcessors");
+            string current = WmiHelper.TextValue("SELECT CurrentClockSpeed FROM Win32_Processor", "CurrentClockSpeed");
+            string maximum = WmiHelper.TextValue("SELECT MaxClockSpeed FROM Win32_Processor", "MaxClockSpeed");
+            string socket = WmiHelper.TextValue("SELECT SocketDesignation FROM Win32_Processor", "SocketDesignation");
 
             StringBuilder sb = new StringBuilder();
             sb.Append(name);
@@ -97,10 +97,10 @@ namespace NiasDiagnostic
 
         static string DescribeMotherboard()
         {
-            string boardMaker = Wmi("SELECT Manufacturer FROM Win32_BaseBoard", "Manufacturer");
-            string board = Wmi("SELECT Product FROM Win32_BaseBoard", "Product");
-            string biosMaker = Wmi("SELECT Manufacturer FROM Win32_BIOS", "Manufacturer");
-            string bios = Wmi("SELECT SMBIOSBIOSVersion FROM Win32_BIOS", "SMBIOSBIOSVersion");
+            string boardMaker = WmiHelper.TextValue("SELECT Manufacturer FROM Win32_BaseBoard", "Manufacturer");
+            string board = WmiHelper.TextValue("SELECT Product FROM Win32_BaseBoard", "Product");
+            string biosMaker = WmiHelper.TextValue("SELECT Manufacturer FROM Win32_BIOS", "Manufacturer");
+            string bios = WmiHelper.TextValue("SELECT SMBIOSBIOSVersion FROM Win32_BIOS", "SMBIOSBIOSVersion");
             DateTime released = DateValue("SELECT ReleaseDate FROM Win32_BIOS", "ReleaseDate");
 
             StringBuilder sb = new StringBuilder();
@@ -130,42 +130,16 @@ namespace NiasDiagnostic
                 ? value : 0;
         }
 
-        static string Wmi(string query, string property)
-        {
-            try
-            {
-                using (ManagementObjectSearcher search = new ManagementObjectSearcher(query))
-                using (ManagementObjectCollection results = search.Get())
-                    foreach (ManagementObject item in results)
-                    {
-                        object value = item[property];
-                        if (value != null)
-                        {
-                            string text = Convert.ToString(value, CultureInfo.InvariantCulture);
-                            if (!string.IsNullOrEmpty(text)) return text.Trim();
-                        }
-                    }
-            }
-            catch { }
-            return "Not reported";
-        }
-
         static DateTime DateValue(string query, string property)
         {
+            object value = WmiHelper.Value(query, property);
+            if (value == null) return DateTime.MinValue;
             try
             {
-                using (ManagementObjectSearcher search = new ManagementObjectSearcher(query))
-                using (ManagementObjectCollection results = search.Get())
-                    foreach (ManagementObject item in results)
-                    {
-                        object value = item[property];
-                        if (value != null)
-                            return ManagementDateTimeConverter.ToDateTime(
-                                Convert.ToString(value, CultureInfo.InvariantCulture));
-                    }
+                return ManagementDateTimeConverter.ToDateTime(
+                    Convert.ToString(value, CultureInfo.InvariantCulture));
             }
-            catch { }
-            return DateTime.MinValue;
+            catch { return DateTime.MinValue; }
         }
     }
 }

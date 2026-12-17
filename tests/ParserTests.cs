@@ -21,6 +21,8 @@ namespace NiasDiagnostic
             TestGrouping();
             TestDumpHeaders();
             TestGuidanceAndReport();
+            TestDiagnosisText();
+            TestTimeRanges();
             TestEventDetailsAndImport();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
@@ -219,6 +221,45 @@ namespace NiasDiagnostic
             string text = ReportBuilder.Build(events, info, "last 7 days", false, "");
             Check("text report", text.Contains("PC SPECIFICATIONS") && text.Contains("Likely cause:"), "missing sections");
             Check("json escapes", ReportBuilder.BuildJson(events, info, "last \"7\" days", false, "").Contains("last \\\"7\\\" days"), "quote not escaped");
+        }
+
+        static void TestDiagnosisText()
+        {
+            DiagnosticEvent item = new DiagnosticEvent {
+                Id = 1000, Log = "Application", Provider = "Application Error", Level = "Error",
+                Message = "Faulting application demo.exe", Time = new DateTime(2026, 1, 1, 9, 30, 0),
+                Category = "Application Errors", Title = "Application crash",
+                Details = "App Name: demo.exe\r\nException Code: c0000005 (Access violation)"
+            };
+            string details = DiagnosisText.FormatEventDetails(item);
+            Check("diagnosis details", details.Contains("Provider: Application Error") &&
+                details.Contains("Event ID: 1000") && details.Contains("App Name: demo.exe"), details);
+            EventGroup group = new EventGroup();
+            group.Events.Add(item);
+            string clipboard = DiagnosisText.BuildClipboard(group);
+            Check("clipboard diagnosis", clipboard.Contains("Event: Application crash") &&
+                clipboard.Contains("LIKELY CAUSE") && clipboard.Contains("RECOMMENDED FIXES") &&
+                clipboard.Contains("STRUCTURED EVENT FIELDS"), clipboard);
+        }
+
+        static void TestTimeRanges()
+        {
+            Check("time ranges count", TimeRanges.All.Length == 13,
+                TimeRanges.All.Length.ToString(CultureInfo.InvariantCulture));
+            Check("time range default",
+                TimeRanges.DefaultIndex >= 0 && TimeRanges.DefaultIndex < TimeRanges.All.Length &&
+                TimeRanges.At(TimeRanges.DefaultIndex).Name == "7 days",
+                TimeRanges.At(TimeRanges.DefaultIndex).Name);
+            bool valid = true;
+            for (int i = 0; i < TimeRanges.All.Length; i++)
+            {
+                TimeRangeOption option = TimeRanges.All[i];
+                if (option.Minutes <= 0 || string.IsNullOrEmpty(option.Name)) valid = false;
+                if (i > 0 && option.Minutes <= TimeRanges.All[i - 1].Minutes) valid = false;
+            }
+            Check("time ranges ordered", valid, "invalid range table");
+            Check("time range clamp", TimeRanges.At(-5) == TimeRanges.All[0] &&
+                TimeRanges.At(999) == TimeRanges.All[TimeRanges.All.Length - 1], "clamp failed");
         }
 
         static void TestEventDetailsAndImport()

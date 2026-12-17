@@ -67,10 +67,10 @@ namespace NiasDiagnostic
 
             StringBuilder sb = new StringBuilder();
             sb.Append(disks.Count == 1 ? "1 drive" : disks.Count + " drives");
-            if (diskBytes > 0) sb.Append(" \u00B7 " + FormatSize(diskBytes) + " total");
+            if (diskBytes > 0) sb.Append(" \u00B7 " + FormatUtil.DiskSize(diskBytes) + " total");
             if (volumes.Count > 0)
                 sb.Append(" \u00B7 " + (volumes.Count == 1 ? "1 volume" : volumes.Count + " volumes") +
-                    " \u00B7 " + FormatSize(freeBytes) + " free");
+                    " \u00B7 " + FormatUtil.DiskSize(freeBytes) + " free");
             if (other.Count > 0)
                 sb.Append(" \u00B7 " + other.Count + " virtual/network");
 
@@ -86,7 +86,7 @@ namespace NiasDiagnostic
                 List<string> facts = new List<string>();
                 if (!string.IsNullOrEmpty(disk.Media)) facts.Add(disk.Media);
                 if (!string.IsNullOrEmpty(disk.Bus)) facts.Add(disk.Bus);
-                if (disk.SizeBytes > 0) facts.Add(FormatSize(disk.SizeBytes));
+                if (disk.SizeBytes > 0) facts.Add(FormatUtil.DiskSize(disk.SizeBytes));
                 if (!string.IsNullOrEmpty(disk.Health)) facts.Add("Health: " + disk.Health);
                 if (disk.Partitions > 0)
                     facts.Add(disk.Partitions + (disk.Partitions == 1 ? " partition" : " partitions"));
@@ -122,8 +122,8 @@ namespace NiasDiagnostic
                 free += volume.FreeBytes;
             }
             sb.Append(volumes.Count == 1 ? "1 volume" : volumes.Count + " volumes");
-            if (total > 0) sb.Append(" \u00B7 " + FormatSize(total) + " total");
-            if (free > 0) sb.Append(" \u00B7 " + FormatSize(free) + " free");
+            if (total > 0) sb.Append(" \u00B7 " + FormatUtil.DiskSize(total) + " total");
+            if (free > 0) sb.Append(" \u00B7 " + FormatUtil.DiskSize(free) + " free");
 
             foreach (StorageVolume volume in volumes)
             {
@@ -142,7 +142,7 @@ namespace NiasDiagnostic
             if (!string.IsNullOrEmpty(volume.Label)) sb.Append(" " + volume.Label);
             sb.Append(" (" + (string.IsNullOrEmpty(volume.FileSystem) ? "unknown file system" : volume.FileSystem) +
                 (virtualVolume ? ", virtual or network" : "") + ")");
-            sb.Append(" \u2014 " + FormatSize(volume.FreeBytes) + " free of " + FormatSize(volume.TotalBytes));
+            sb.Append(" \u2014 " + FormatUtil.DiskSize(volume.FreeBytes) + " free of " + FormatUtil.DiskSize(volume.TotalBytes));
             if (volume.TotalBytes > 0)
                 sb.Append(" (" + (volume.FreeBytes * 100.0 / volume.TotalBytes)
                     .ToString("0", CultureInfo.InvariantCulture) + "% free)");
@@ -195,15 +195,15 @@ namespace NiasDiagnostic
                 foreach (ManagementObject item in items)
                 {
                     StorageDisk disk = new StorageDisk();
-                    disk.Index = (int)ToLong(item["Index"]);
-                    disk.Model = Text(item["Model"]);
-                    disk.SizeBytes = ToLong(item["Size"]);
-                    disk.Partitions = (int)ToLong(item["Partitions"]);
-                    disk.Firmware = Text(item["FirmwareRevision"]);
-                    string deviceId = Text(item["DeviceID"]);
-                    string status = Text(item["Status"]);
-                    string interfaceType = Text(item["InterfaceType"]);
-                    string mediaType = Text(item["MediaType"]);
+                    disk.Index = (int)WmiHelper.ToLong(item["Index"]);
+                    disk.Model = WmiHelper.Text(item["Model"]);
+                    disk.SizeBytes = WmiHelper.ToLong(item["Size"]);
+                    disk.Partitions = (int)WmiHelper.ToLong(item["Partitions"]);
+                    disk.Firmware = WmiHelper.Text(item["FirmwareRevision"]);
+                    string deviceId = WmiHelper.Text(item["DeviceID"]);
+                    string status = WmiHelper.Text(item["Status"]);
+                    string interfaceType = WmiHelper.Text(item["InterfaceType"]);
+                    string mediaType = WmiHelper.Text(item["MediaType"]);
 
                     PhysicalDiskInfo physicalDisk;
                     if (physical.TryGetValue(disk.Index.ToString(CultureInfo.InvariantCulture), out physicalDisk))
@@ -239,12 +239,12 @@ namespace NiasDiagnostic
                     foreach (ManagementObject item in items)
                     {
                         PhysicalDiskInfo info = new PhysicalDiskInfo();
-                        info.Name = Text(item["FriendlyName"]);
-                        info.MediaType = ToLong(item["MediaType"]);
-                        info.BusType = ToLong(item["BusType"]);
-                        info.HealthStatus = item["HealthStatus"] == null ? -1 : ToLong(item["HealthStatus"]);
-                        info.Size = ToLong(item["Size"]);
-                        string id = Text(item["DeviceId"]);
+                        info.Name = WmiHelper.Text(item["FriendlyName"]);
+                        info.MediaType = WmiHelper.ToLong(item["MediaType"]);
+                        info.BusType = WmiHelper.ToLong(item["BusType"]);
+                        info.HealthStatus = item["HealthStatus"] == null ? -1 : WmiHelper.ToLong(item["HealthStatus"]);
+                        info.Size = WmiHelper.ToLong(item["Size"]);
+                        string id = WmiHelper.Text(item["DeviceId"]);
                         if (!string.IsNullOrEmpty(id)) result[id] = info;
                     }
                 }
@@ -266,7 +266,7 @@ namespace NiasDiagnostic
                 {
                     foreach (ManagementObject partition in partitions)
                     {
-                        string partitionId = Text(partition["DeviceID"]);
+                        string partitionId = WmiHelper.Text(partition["DeviceID"]);
                         if (string.IsNullOrEmpty(partitionId)) continue;
                         try
                         {
@@ -277,7 +277,7 @@ namespace NiasDiagnostic
                             {
                                 foreach (ManagementObject logical in logicals)
                                 {
-                                    string letter = Text(logical["DeviceID"]);
+                                    string letter = WmiHelper.Text(logical["DeviceID"]);
                                     StorageVolume volume = volumes.FirstOrDefault(v =>
                                         v.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase));
                                     if (volume != null && !result.Contains(volume)) result.Add(volume);
@@ -290,18 +290,6 @@ namespace NiasDiagnostic
             }
             catch { }
             return result;
-        }
-
-        static string Text(object value)
-        {
-            return value == null ? "" : Convert.ToString(value).Trim();
-        }
-
-        static long ToLong(object value)
-        {
-            if (value == null) return 0;
-            try { return Convert.ToInt64(value, CultureInfo.InvariantCulture); }
-            catch { return 0; }
         }
 
         static string MapMedia(long value)
@@ -370,15 +358,6 @@ namespace NiasDiagnostic
         {
             if (string.IsNullOrEmpty(status)) return "";
             return status.Equals("OK", StringComparison.OrdinalIgnoreCase) ? "Healthy" : status;
-        }
-
-        static string FormatSize(long bytes)
-        {
-            if (bytes <= 0) return "unknown size";
-            double gigabytes = bytes / (1024.0 * 1024.0 * 1024.0);
-            if (gigabytes >= 1024.0)
-                return (gigabytes / 1024.0).ToString("0.##", CultureInfo.InvariantCulture) + " TB";
-            return gigabytes.ToString("0.#", CultureInfo.InvariantCulture) + " GB";
         }
     }
 }

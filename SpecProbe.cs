@@ -26,17 +26,17 @@ namespace NiasDiagnostic
                 {
                     foreach (ManagementObject item in items)
                     {
-                        long capacity = ToLong(item["Capacity"]);
+                        long capacity = WmiHelper.ToLong(item["Capacity"]);
                         installed += capacity;
                         modules++;
 
-                        long speed = ToLong(item["ConfiguredClockSpeed"]);
-                        if (speed <= 0) speed = ToLong(item["Speed"]);
-                        string type = MapMemoryType(ToLong(item["SMBIOSMemoryType"]),
-                            ToLong(item["MemoryType"]));
-                        string form = MapFormFactor(ToLong(item["FormFactor"]));
+                        long speed = WmiHelper.ToLong(item["ConfiguredClockSpeed"]);
+                        if (speed <= 0) speed = WmiHelper.ToLong(item["Speed"]);
+                        string type = MapMemoryType(WmiHelper.ToLong(item["SMBIOSMemoryType"]),
+                            WmiHelper.ToLong(item["MemoryType"]));
+                        string form = MapFormFactor(WmiHelper.ToLong(item["FormFactor"]));
 
-                        string first = FormatBytes(capacity);
+                        string first = FormatUtil.Bytes(capacity);
                         if (!string.IsNullOrEmpty(type) && speed > 0)
                             first += " " + type + "-" + speed.ToString(CultureInfo.InvariantCulture);
                         else if (!string.IsNullOrEmpty(type)) first += " " + type;
@@ -45,13 +45,13 @@ namespace NiasDiagnostic
                         parts.Add(first);
 
                         List<string> detail = new List<string>();
-                        string slot = Text(item["DeviceLocator"]);
-                        if (string.IsNullOrEmpty(slot)) slot = Text(item["BankLabel"]);
+                        string slot = WmiHelper.Text(item["DeviceLocator"]);
+                        if (string.IsNullOrEmpty(slot)) slot = WmiHelper.Text(item["BankLabel"]);
                         if (!string.IsNullOrEmpty(slot)) detail.Add(slot);
-                        string maker = Text(item["Manufacturer"]);
+                        string maker = WmiHelper.Text(item["Manufacturer"]);
                         if (!string.IsNullOrEmpty(maker) &&
                             !maker.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) detail.Add(maker);
-                        string part = Text(item["PartNumber"]);
+                        string part = WmiHelper.Text(item["PartNumber"]);
                         if (!string.IsNullOrEmpty(part) &&
                             !part.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) detail.Add(part);
                         if (detail.Count > 0) parts.Add("    " + string.Join(" \u00B7 ", detail.ToArray()));
@@ -61,15 +61,15 @@ namespace NiasDiagnostic
             catch { }
 
             if (installed <= 0)
-                installed = ToLong(WmiValue("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem",
-                    "TotalPhysicalMemory"));
+                installed = WmiHelper.ToLong(WmiHelper.Value(
+                    "SELECT TotalPhysicalMemory FROM Win32_ComputerSystem", "TotalPhysicalMemory"));
             if (installed <= 0 && parts.Count == 0) return "Not reported";
 
             int slots;
             long maxCapacityKb;
             ReadMemoryArray(out slots, out maxCapacityKb);
             StringBuilder sb = new StringBuilder();
-            sb.Append(FormatBytes(installed) + " installed");
+            sb.Append(FormatUtil.Bytes(installed) + " installed");
             if (slots > 0 && modules > 0)
                 sb.Append(" \u00B7 " + modules.ToString(CultureInfo.InvariantCulture) +
                     " of " + slots.ToString(CultureInfo.InvariantCulture) + " slots used");
@@ -77,7 +77,7 @@ namespace NiasDiagnostic
                 sb.Append(" \u00B7 " + modules.ToString(CultureInfo.InvariantCulture) +
                     (modules == 1 ? " module" : " modules"));
             if (maxCapacityKb > 0)
-                sb.Append(" \u00B7 max " + FormatBytes(maxCapacityKb * 1024L));
+                sb.Append(" \u00B7 max " + FormatUtil.Bytes(maxCapacityKb * 1024L));
 
             if (parts.Count > 0)
             {
@@ -101,7 +101,7 @@ namespace NiasDiagnostic
                 {
                     foreach (ManagementObject item in items)
                     {
-                        string name = Text(item["Name"]);
+                        string name = WmiHelper.Text(item["Name"]);
                         if (string.IsNullOrEmpty(name)) continue;
 
                         long memory = 0;
@@ -109,26 +109,26 @@ namespace NiasDiagnostic
                         if (dedicated.TryGetValue(name, out known)) memory = known;
                         else
                         {
-                            long adapterRam = ToLong(item["AdapterRAM"]);
+                            long adapterRam = WmiHelper.ToLong(item["AdapterRAM"]);
                             if (adapterRam > 0 && adapterRam < 4294967295L) memory = adapterRam;
                         }
 
                         List<string> facts = new List<string>();
-                        if (memory > 0) facts.Add(FormatBytes(memory) + " VRAM");
-                        string driver = Text(item["DriverVersion"]);
+                        if (memory > 0) facts.Add(FormatUtil.Bytes(memory) + " VRAM");
+                        string driver = WmiHelper.Text(item["DriverVersion"]);
                         if (!string.IsNullOrEmpty(driver))
                         {
                             string date = FormatDriverDate(item["DriverDate"]);
                             facts.Add("Driver " + driver + (string.IsNullOrEmpty(date) ? "" : " (" + date + ")"));
                         }
-                        long width = ToLong(item["CurrentHorizontalResolution"]);
-                        long height = ToLong(item["CurrentVerticalResolution"]);
-                        long hz = ToLong(item["CurrentRefreshRate"]);
+                        long width = WmiHelper.ToLong(item["CurrentHorizontalResolution"]);
+                        long height = WmiHelper.ToLong(item["CurrentVerticalResolution"]);
+                        long hz = WmiHelper.ToLong(item["CurrentRefreshRate"]);
                         if (width > 0 && height > 0)
                             facts.Add(width.ToString(CultureInfo.InvariantCulture) + " x " +
                                 height.ToString(CultureInfo.InvariantCulture) +
                                 (hz > 0 ? " @ " + hz.ToString(CultureInfo.InvariantCulture) + " Hz" : ""));
-                        string status = Text(item["Status"]);
+                        string status = WmiHelper.Text(item["Status"]);
                         if (!string.IsNullOrEmpty(status) &&
                             !status.Equals("OK", StringComparison.OrdinalIgnoreCase)) facts.Add(status);
 
@@ -157,9 +157,9 @@ namespace NiasDiagnostic
                 using (ManagementObjectCollection items = searcher.Get())
                     foreach (ManagementObject item in items)
                     {
-                        slots += (int)ToLong(item["MemoryDevices"]);
-                        long capacity = ToLong(item["MaxCapacityEx"]);
-                        if (capacity <= 0) capacity = ToLong(item["MaxCapacity"]);
+                        slots += (int)WmiHelper.ToLong(item["MemoryDevices"]);
+                        long capacity = WmiHelper.ToLong(item["MaxCapacityEx"]);
+                        if (capacity <= 0) capacity = WmiHelper.ToLong(item["MaxCapacity"]);
                         if (capacity > maxCapacityKb) maxCapacityKb = capacity;
                     }
             }
@@ -197,37 +197,9 @@ namespace NiasDiagnostic
             return result;
         }
 
-        static object WmiValue(string query, string property)
-        {
-            try
-            {
-                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(query))
-                using (ManagementObjectCollection items = searcher.Get())
-                    foreach (ManagementObject item in items)
-                    {
-                        object value = item[property];
-                        if (value != null) return value;
-                    }
-            }
-            catch { }
-            return null;
-        }
-
-        static string Text(object value)
-        {
-            return value == null ? "" : Convert.ToString(value).Trim();
-        }
-
-        static long ToLong(object value)
-        {
-            if (value == null) return 0;
-            try { return Convert.ToInt64(value, CultureInfo.InvariantCulture); }
-            catch { return 0; }
-        }
-
         static string FormatDriverDate(object value)
         {
-            string text = Text(value);
+            string text = WmiHelper.Text(value);
             if (text.Length < 8) return "";
             DateTime date;
             if (DateTime.TryParseExact(text.Substring(0, 8), "yyyyMMdd", CultureInfo.InvariantCulture,
@@ -272,16 +244,6 @@ namespace NiasDiagnostic
                 case 24: return "FB-DIMM";
                 default: return "";
             }
-        }
-
-        static string FormatBytes(long bytes)
-        {
-            if (bytes <= 0) return "unknown";
-            double gigabytes = bytes / (1024.0 * 1024.0 * 1024.0);
-            if (gigabytes >= 1.0)
-                return gigabytes.ToString("0.#", CultureInfo.InvariantCulture) + " GB";
-            double megabytes = bytes / (1024.0 * 1024.0);
-            return megabytes.ToString("0", CultureInfo.InvariantCulture) + " MB";
         }
     }
 }
