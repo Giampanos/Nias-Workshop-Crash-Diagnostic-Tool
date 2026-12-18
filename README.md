@@ -10,7 +10,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.19**. No installer, no telemetry, no network access.
+Version **1.4.20**. No installer, no telemetry, no network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -82,6 +82,12 @@ reviewer, approver), and privacy details.
 Bug-check codes are parsed from event data where possible, so localized Windows
 messages do not break detection. Application crash reports are never treated as
 blue screens.
+
+Service and driver failures are resolved against the local Services registry:
+Service Control Manager events (7000, 7001, 7026) name the failing service or
+driver and show its display name, type, start mode, and binary path, while
+Kernel-PnP driver-load failures (219) show the failed driver, device, and
+decoded status code. Unknown or removed entries are labelled as not found.
 
 ## Importing Event Viewer logs
 
@@ -176,6 +182,7 @@ SpecProbe.cs        Memory and graphics details
 StorageProbe.cs     Physical disks, volumes, free space, virtual volumes
 NetworkProbe.cs     Adapter link speed, IP, gateway, DNS, DHCP
 ProbeHelpers.cs     Shared WMI conversion and size/speed formatting
+ServiceLookup.cs    Resolves event service/driver names from the Services registry
 DumpProbe.cs        Dump discovery, matching, admin check
 Settings.cs         Selected time-range persistence
 ToolCatalog.cs      Typed System & Tools catalogue
