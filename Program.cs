@@ -16,9 +16,9 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nias Workshop")]
 [assembly: AssemblyProduct("Nias Workshop Diagnostic Tool")]
-[assembly: AssemblyVersion("1.4.25.0")]
-[assembly: AssemblyFileVersion("1.4.25.0")]
-[assembly: AssemblyInformationalVersion("1.4.25")]
+[assembly: AssemblyVersion("1.4.26.0")]
+[assembly: AssemblyFileVersion("1.4.26.0")]
+[assembly: AssemblyInformationalVersion("1.4.26")]
 
 namespace NiasDiagnostic
 {

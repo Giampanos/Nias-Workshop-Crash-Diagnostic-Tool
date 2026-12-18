@@ -10,7 +10,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.25**. No installer, no telemetry, and no background network access.
+Version **1.4.26**. No installer, no telemetry, and no background network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -94,8 +94,9 @@ decoded status code. Unknown or removed entries are labelled as not found.
 ## System & Tools
 
 The **System & Tools** page groups Windows diagnostics by what you need. Tool
-cards use a centered, equal-width grid with matching row heights so the page
-stays balanced at any window size:
+cards use the full page width in an equal-width, balanced two-column layout
+with no empty gaps between cards, falling back to a full-width single column on
+narrower windows:
 
 - **Troubleshooting & performance:** the Windows Troubleshooters hub
   (`ms-settings:troubleshoot`), individual troubleshooters for
