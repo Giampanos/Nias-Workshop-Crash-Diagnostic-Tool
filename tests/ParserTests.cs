@@ -1161,6 +1161,8 @@ namespace NiasDiagnostic
                     if (string.IsNullOrEmpty(tool.Target)) problems.Add("empty target " + tool.Label);
                     if (tool.Args == null) problems.Add("null args " + tool.Label);
                     string target = tool.Target ?? "";
+                    if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                        problems.Add("non-https external link " + tool.Label);
                     bool external = target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                         target.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
                         target.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase);
@@ -1168,12 +1170,21 @@ namespace NiasDiagnostic
                         problems.Add("external target has arguments " + tool.Label);
                 }
             }
-            Check("catalog structure", problems.Count == 0 && total >= 110,
+            Check("catalog structure", problems.Count == 0 && total >= 170,
                 "total=" + total.ToString(CultureInfo.InvariantCulture) + "; " +
                 string.Join("; ", problems.ToArray()));
             Check("catalog new groups", groupTitles.Contains("TROUBLESHOOTING & PERFORMANCE") &&
                 groupTitles.Contains("SYSTEM & SECURITY TOOLS") &&
                 groupTitles.Contains("ONE-CLICK CHECKS (READ-ONLY)"),
+                string.Join(", ", groupTitles.ToArray()));
+            Check("catalog portable and reference groups",
+                groupTitles.Contains("SYSINTERNALS & PORTABLE TOOLS") &&
+                groupTitles.Contains("STORAGE, NETWORK & HARDWARE TOOLS") &&
+                groupTitles.Contains("VENDOR SSD TOOLS") &&
+                groupTitles.Contains("CPU / GPU / RAM DIAGNOSTICS") &&
+                groupTitles.Contains("NIROSOFT PORTABLE UTILITIES") &&
+                groupTitles.Contains("CRASH / DEBUG DEVELOPMENT") &&
+                groupTitles.Contains("REFERENCE LINKS"),
                 string.Join(", ", groupTitles.ToArray()));
 
             List<string> missing = new List<string>();
@@ -1255,6 +1266,136 @@ namespace NiasDiagnostic
                 "Microsoft-Windows-Storage-Storport/Operational");
             Check("catalog one-click checks", checkProblems.Count == 0,
                 string.Join("; ", checkProblems.ToArray()));
+
+            List<string> externalProblems = new List<string>();
+            RequireExternal(tools, externalProblems, "Process Explorer",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/process-explorer");
+            RequireExternal(tools, externalProblems, "Process Monitor",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/procmon");
+            RequireExternal(tools, externalProblems, "Autoruns",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/autoruns");
+            RequireExternal(tools, externalProblems, "TCPView",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/tcpview");
+            RequireExternal(tools, externalProblems, "RAMMap",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/rammap");
+            RequireExternal(tools, externalProblems, "VMMap",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/vmmap");
+            RequireExternal(tools, externalProblems, "Handle",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/handle");
+            RequireExternal(tools, externalProblems, "ProcDump",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/procdump");
+            RequireExternal(tools, externalProblems, "DebugView",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/debugview");
+            RequireExternal(tools, externalProblems, "Sigcheck",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/sigcheck");
+            RequireExternal(tools, externalProblems, "Sysinternals Suite",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/sysinternals-suite");
+            RequireExternal(tools, externalProblems, "Sysmon",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon");
+            RequireExternal(tools, externalProblems, "LiveKD",
+                "https://learn.microsoft.com/en-us/sysinternals/downloads/livekd");
+            RequireExternal(tools, externalProblems, "Smartmontools",
+                "https://www.smartmontools.org/");
+            RequireExternal(tools, externalProblems, "GSmartControl",
+                "https://gsmartcontrol.shaduri.dev/");
+            RequireExternal(tools, externalProblems, "Hard Disk Sentinel",
+                "https://www.hdsentinel.com/");
+            RequireExternal(tools, externalProblems, "Victoria",
+                "https://hdd.by/victoria/");
+            RequireExternal(tools, externalProblems, "Wireshark",
+                "https://www.wireshark.org/download.html");
+            RequireExternal(tools, externalProblems, "Npcap",
+                "https://npcap.com/");
+            RequireExternal(tools, externalProblems, "PingPlotter",
+                "https://www.pingplotter.com/");
+            RequireExternal(tools, externalProblems, "iperf3",
+                "https://software.es.net/iperf/");
+            RequireExternal(tools, externalProblems, "Speedtest CLI",
+                "https://www.speedtest.net/apps/cli");
+            RequireExternal(tools, externalProblems, "Samsung Magician",
+                "https://semiconductor.samsung.com/consumer-storage/support/tools/");
+            RequireExternal(tools, externalProblems, "Crucial Storage Executive",
+                "https://www.crucial.com/support/storage-executive");
+            RequireExternal(tools, externalProblems, "WD Dashboard",
+                "https://support.wdc.com/downloads.aspx?p=279");
+            RequireExternal(tools, externalProblems, "Seagate SeaTools",
+                "https://www.seagate.com/support/downloads/seatools/");
+            RequireExternal(tools, externalProblems, "Kingston SSD Manager",
+                "https://www.kingston.com/en/support/technical/ssdmanager");
+            RequireExternal(tools, externalProblems, "SK hynix Drive Manager",
+                "https://ssd.skhynix.com/download/");
+            RequireExternal(tools, externalProblems, "Solidigm Storage Tool",
+                "https://www.solidigm.com/us/en/support-page/drivers-downloads/ka-00085.html");
+            RequireExternal(tools, externalProblems, "Intel Memory and Storage Tool",
+                "https://www.intel.com/content/www/us/en/download/19520/intel-memory-and-storage-tool-cli-command-line-interface.html");
+            RequireExternal(tools, externalProblems, "Intel Processor Diagnostic Tool",
+                "https://www.intel.com/content/www/us/en/download/15951/intel-processor-diagnostic-tool.html");
+            RequireExternal(tools, externalProblems, "Core Temp",
+                "https://www.alcpu.com/CoreTemp/");
+            RequireExternal(tools, externalProblems, "HWMonitor",
+                "https://www.cpuid.com/softwares/hwmonitor.html");
+            RequireExternal(tools, externalProblems, "AIDA64",
+                "https://www.aida64.com/downloads");
+            RequireExternal(tools, externalProblems, "Cinebench",
+                "https://www.maxon.net/en/cinebench");
+            RequireExternal(tools, externalProblems, "3DMark",
+                "https://benchmarks.ul.com/3dmark/download");
+            RequireExternal(tools, externalProblems, "Unigine",
+                "https://benchmark.unigine.com/");
+            RequireExternal(tools, externalProblems, "Karhu RAM Test",
+                "https://www.karhusoftware.com/ramtest/");
+            RequireExternal(tools, externalProblems, "HCI MemTest",
+                "https://hcidesign.com/memtest/");
+            RequireExternal(tools, externalProblems, "y-cruncher",
+                "https://www.numberworld.org/y-cruncher/");
+            RequireExternal(tools, externalProblems, "AppCrashView",
+                "https://www.nirsoft.net/utils/app_crash_view.html");
+            RequireExternal(tools, externalProblems, "LastActivityView",
+                "https://www.nirsoft.net/utils/computer_activity_view.html");
+            RequireExternal(tools, externalProblems, "FullEventLogView",
+                "https://www.nirsoft.net/utils/full_event_log_view.html");
+            RequireExternal(tools, externalProblems, "USBDeview",
+                "https://www.nirsoft.net/utils/usb_devices_view.html");
+            RequireExternal(tools, externalProblems, "DevManView",
+                "https://www.nirsoft.net/utils/device_manager_view.html");
+            RequireExternal(tools, externalProblems, "DriverView",
+                "https://www.nirsoft.net/utils/driverview.html");
+            RequireExternal(tools, externalProblems, "ServiWin",
+                "https://www.nirsoft.net/utils/serviwin.html");
+            RequireExternal(tools, externalProblems, "WinDbg / Debugging Tools for Windows",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/");
+            RequireExternal(tools, externalProblems, "Windows Performance Analyzer / Windows ADK",
+                "https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install");
+            RequireExternal(tools, externalProblems, "Dependencies",
+                "https://github.com/lucasg/Dependencies");
+            RequireExternal(tools, externalProblems, "Application Verifier",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/application-verifier");
+            RequireExternal(tools, externalProblems, "Microsoft bug check code reference",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/bug-check-code-reference2");
+            RequireExternal(tools, externalProblems, "Windows release health / known issues",
+                "https://learn.microsoft.com/en-us/windows/release-health/");
+            RequireExternal(tools, externalProblems, "Microsoft Update Catalog",
+                "https://www.catalog.update.microsoft.com/");
+            RequireExternal(tools, externalProblems, "Powercfg command-line options",
+                "https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options");
+            RequireExternal(tools, externalProblems, "DISM documentation",
+                "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/deployment-image-servicing-and-management--dism--command-line-options");
+            RequireExternal(tools, externalProblems, "SFC documentation",
+                "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/sfc");
+            RequireExternal(tools, externalProblems, "chkdsk documentation",
+                "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/chkdsk");
+            RequireExternal(tools, externalProblems, "PnPUtil documentation",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil");
+            RequireExternal(tools, externalProblems, "WHEA documentation",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/whea/");
+            RequireExternal(tools, externalProblems, "Driver Verifier documentation",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/driver-verifier");
+            RequireExternal(tools, externalProblems, "Windows Performance Recorder/Analyzer documentation",
+                "https://learn.microsoft.com/en-us/windows-hardware/test/wpt/");
+            RequireExternal(tools, externalProblems, "Sysinternals documentation",
+                "https://learn.microsoft.com/en-us/sysinternals/resources/");
+            Check("catalog portable and reference links", externalProblems.Count == 0,
+                string.Join("; ", externalProblems.ToArray()));
         }
 
         static void RequireTool(Dictionary<string, ToolDefinition> tools, List<string> missing,
@@ -1288,6 +1429,24 @@ namespace NiasDiagnostic
             if (tool.Admin != admin) problems.Add(label + " admin=" + tool.Admin);
             if ((tool.Args ?? "").IndexOf(fragment, StringComparison.OrdinalIgnoreCase) < 0)
                 problems.Add(label + " missing command fragment: " + fragment);
+        }
+
+        static void RequireExternal(Dictionary<string, ToolDefinition> tools, List<string> problems,
+            string label, string target)
+        {
+            ToolDefinition tool;
+            if (!tools.TryGetValue(label, out tool))
+            {
+                problems.Add("missing " + label);
+                return;
+            }
+            if (!string.Equals(tool.Target, target, StringComparison.OrdinalIgnoreCase))
+                problems.Add(label + " target=" + tool.Target);
+            if (!string.IsNullOrEmpty(tool.Args))
+                problems.Add(label + " args=" + tool.Args);
+            if (tool.Admin) problems.Add(label + " admin=true");
+            if (!tool.Target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                problems.Add(label + " is not https");
         }
 
         static string Esc(string value)

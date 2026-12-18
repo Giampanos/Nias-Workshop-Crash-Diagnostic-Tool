@@ -10,7 +10,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.22**. No installer, no telemetry, and no background network access.
+Version **1.4.23**. No installer, no telemetry, and no background network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -60,10 +60,10 @@ reviewer, approver), and privacy details.
    System Restore, DXDiag, DISM/chkdsk/SFC, powercfg sleep and wake reports,
    driver lists, problem-device and drive-health checks, TPM/BitLocker/Firewall
    and other system tools, crash-dump folders, WER archive/queue, Startup
-   folders, read-only PowerShell health checks, and a Third-party Utilities
-   section with optional links such as WhoCrashed, MemTest86, CrystalDiskInfo,
-   HWiNFO, GPU-Z, LatencyMon, DDU, OCCT, Prime95, and FurMark), or **Report** to
-   copy, save as text, or save as JSON.
+   folders, read-only PowerShell health checks, optional portable tools
+   (Sysinternals, NirSoft, storage/network, CPU/GPU/RAM, vendor SSD and
+   debugging utilities), and official Microsoft reference links, or **Report**
+   to copy, save as text, or save as JSON.
 
 ## What it scans
 
@@ -112,13 +112,31 @@ The **System & Tools** page groups Windows diagnostics by what you need:
   active TCP connections, Wi-Fi report (admin), Defender status and threats,
   BitLocker/TPM/Secure Boot/VBS status (admin), Code Integrity events, time
   sync status, startup items, and Ntfs/Storport operational events (admin).
+- **Portable programs and external links:** Sysinternals tools (Process
+  Explorer, Process Monitor, Autoruns, TCPView, RAMMap, VMMap, Handle, ProcDump,
+  DebugView, Sigcheck, Sysmon, LiveKD, and the full Suite); storage and network
+  utilities (Smartmontools, GSmartControl, Hard Disk Sentinel, Victoria,
+  Wireshark, Npcap, PingPlotter, iperf3, Speedtest CLI); vendor SSD tools
+  (Samsung Magician, Crucial Storage Executive, WD Dashboard, Seagate SeaTools,
+  Kingston SSD Manager, SK hynix Drive Manager, Solidigm Storage Tool, Intel
+  Memory and Storage Tool); CPU/GPU/RAM diagnostics; NirSoft portable tools;
+  crash/debug development tools (WinDbg, Windows ADK/WPA, Dependencies,
+  Application Verifier); and reference links (bug check codes, Windows release
+  health, Update Catalog, powercfg, DISM/SFC/chkdsk/PnPUtil, WHEA, Driver
+  Verifier, WPR/WPA, and Sysinternals documentation).
 - **Crash dumps, repair, and third-party links:** existing dump/WER folders,
-  SFC/DISM/chkdsk repair commands, power reports, and optional tool links.
+  SFC/DISM/chkdsk repair commands, power reports, and optional tool links such
+  as WhoCrashed, MemTest86, CrystalDiskInfo, HWiNFO, GPU-Z, LatencyMon, DDU,
+  OCCT, Prime95, and FurMark.
 
 Some legacy troubleshooters use `msdt.exe`; the Troubleshooters hub is the
 primary entry. Admin checks request elevation when launched. The network
 connectivity/DNS check sends a test ping and DNS lookup only when you click it.
-Nothing is uploaded or collected automatically.
+Nothing is uploaded or collected automatically. Portable programs and reference
+links open the publisher's page in your browser; the app does not download,
+install, or run them. Third-party tools may be free, trial, or paid, and some
+require administrator rights. The Intel Memory and Storage Tool is marked
+end of life by Intel, and Intel removed its vulnerable GUI build.
 
 ## Event details
 
