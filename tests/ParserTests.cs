@@ -1175,7 +1175,11 @@ namespace NiasDiagnostic
                 string.Join("; ", problems.ToArray()));
             Check("catalog new groups", groupTitles.Contains("TROUBLESHOOTING & PERFORMANCE") &&
                 groupTitles.Contains("SYSTEM & SECURITY TOOLS") &&
-                groupTitles.Contains("ONE-CLICK CHECKS (READ-ONLY)"),
+                groupTitles.Contains("NETWORK & CONNECTIVITY") &&
+                groupTitles.Contains("SECURITY & BOOT") &&
+                groupTitles.Contains("PERFORMANCE & LOGS") &&
+                groupTitles.Contains("ONE-CLICK CHECKS (READ-ONLY)") &&
+                groupTitles.Contains("ADVANCED / EXPERT"),
                 string.Join(", ", groupTitles.ToArray()));
             Check("catalog portable and reference groups",
                 groupTitles.Contains("SYSINTERNALS & PORTABLE TOOLS") &&
@@ -1211,6 +1215,15 @@ namespace NiasDiagnostic
             RequireTool(tools, missing, "Steps Recorder", "psr.exe", "", false);
             RequireTool(tools, missing, "Windows Performance Recorder", "cmd.exe", "/k wpr -help", false);
             RequireTool(tools, missing, "Driver Verifier status", "cmd.exe", "/k verifier /query", true);
+            RequireTool(tools, missing, "Driver Verifier enable", "cmd.exe", "/k verifier /standard /all", true);
+            RequireTool(tools, missing, "Driver Verifier reset", "cmd.exe", "/k verifier /reset", true);
+            RequireTool(tools, missing, "Start WPR CPU trace", "cmd.exe", "/k wpr -start CPU -filemode", true);
+            RequireTool(tools, missing, "Stop WPR trace", "cmd.exe",
+                "/k wpr -stop \"%USERPROFILE%\\Desktop\\WPR-Trace.etl\" \"Nias Workshop diagnostic trace\"", true);
+            RequireTool(tools, missing, "Network reset (Winsock/IP)", "cmd.exe",
+                "/k netsh winsock reset & netsh int ip reset & ipconfig /flushdns", true);
+            RequireTool(tools, missing, "chkdsk /f (repair system drive)", "cmd.exe",
+                "/k chkdsk %SystemDrive% /f", true);
             Check("catalog windows tools", missing.Count == 0, string.Join("; ", missing.ToArray()));
 
             List<string> checkProblems = new List<string>();
@@ -1342,6 +1355,14 @@ namespace NiasDiagnostic
                 "https://benchmarks.ul.com/3dmark/download");
             RequireExternal(tools, externalProblems, "Unigine",
                 "https://benchmark.unigine.com/");
+            RequireExternal(tools, externalProblems, "Display Driver Uninstaller (DDU)",
+                "https://www.wagnardsoft.com/");
+            RequireExternal(tools, externalProblems, "OCCT",
+                "https://www.ocbase.com/");
+            RequireExternal(tools, externalProblems, "Prime95",
+                "https://www.mersenne.org/download/");
+            RequireExternal(tools, externalProblems, "FurMark",
+                "https://geeks3d.com/furmark/");
             RequireExternal(tools, externalProblems, "Karhu RAM Test",
                 "https://www.karhusoftware.com/ramtest/");
             RequireExternal(tools, externalProblems, "HCI MemTest",
