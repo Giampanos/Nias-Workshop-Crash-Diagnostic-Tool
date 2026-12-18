@@ -10,7 +10,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.20**. No installer, no telemetry, no network access.
+Version **1.4.21**. No installer, no telemetry, no network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -88,6 +88,39 @@ Service Control Manager events (7000, 7001, 7026) name the failing service or
 driver and show its display name, type, start mode, and binary path, while
 Kernel-PnP driver-load failures (219) show the failed driver, device, and
 decoded status code. Unknown or removed entries are labelled as not found.
+
+## Event details
+
+Every supported event is expanded with labelled fields instead of a raw message:
+
+- **WHEA (17/18/19/20/21, 46/47, 48/49):** severity, failing component, error
+  source, port type, bus/device/function, vendor and class code names, decoded
+  PCI Express command/status bits and AER correctable/uncorrectable errors,
+  machine-check status/address/misc fields, and resolved device names/locations.
+- **Restarts and power (Kernel-Power 41/42/107, EventLog 6005/6006/6008/6013,
+  User32 1074):** decoded bug-check codes and parameters, power states, clean
+  vs unexpected shutdown times (including local and UTC times from the event
+  binary), system uptime, time zone, and shutdown reason/type/user.
+- **Application crashes (Application Error 1000, Application Hang 1002, .NET
+  Runtime 1026, WER 1001):** decoded exception codes, timestamp/FILETIME values
+  converted to UTC, process IDs, `APPCRASH`/`StoreAgent`/`LiveKernelEvent`/
+  `BlueScreen` parameter labels, preserved stack traces and WER attached-file
+  paths, and report status flags.
+- **System and firmware (WER-SystemErrorReporting 1001, Kernel-Boot 18/153/156,
+  TPM 18, BTHUSB 18, Kernel-General 11/15, Kernel-Processor-Power 55):**
+  bug-check dump paths and parameters, VBS/VSM policy decoding, driver and
+  processor power fields, and registry hive paths with sizes.
+- **Storage and graphics (Ntfs 55/98/140, Disk/StorPort/stornvme events,
+  nvlddmkm 153, Display 4101):** volume/device names, failure status codes,
+  bus types, drive manufacturer/model/revision/serial and adapter serial, and
+  GPU device/reset details.
+- **Every event:** a baseline `<System>` block with Event Record ID, process and
+  thread IDs, user SID (resolved to an account when possible), computer,
+  channel, version, task, opcode, keywords, and event time. Unknown fields from
+  other providers are still shown with friendly labels, multiline text is kept,
+  duplicate field names are numbered, and raw binary/hex blobs are hidden while
+  GUIDs and hash values are preserved. Status, error, bug-check, and exception
+  codes are decoded consistently across providers.
 
 ## Importing Event Viewer logs
 

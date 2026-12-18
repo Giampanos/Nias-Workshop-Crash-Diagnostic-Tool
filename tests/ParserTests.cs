@@ -25,6 +25,13 @@ namespace NiasDiagnostic
             TestTimeRanges();
             TestEventDetailsAndImport();
             TestServiceEnrichment();
+            TestWheaDetails();
+            TestPowerAndShutdownDetails();
+            TestApplicationDetails();
+            TestWerAndSystemDetails();
+            TestBootFirmwareDetails();
+            TestStorageDeviceDetails();
+            TestGenericDetails();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -412,6 +419,743 @@ namespace NiasDiagnostic
                 pnpDetails.Contains("Status: 0xC0000365 (STATUS_FAILED_DRIVER_ENTRY") &&
                 !pnpDetails.Contains("Driver Name Length") &&
                 !pnpDetails.Contains("Failure Name Length"), pnpDetails);
+        }
+
+        static void TestWheaDetails()
+        {
+            DiagnosticEvent whea = new DiagnosticEvent {
+                Id = 17, Log = "System", Provider = "Microsoft-Windows-WHEA-Logger", Level = "Warning"
+            };
+            string data =
+                D("ErrorSource", "4") +
+                D("FRUId", "{00000000-0000-0000-0000-000000000000}") +
+                D("FRUText", "") +
+                D("ValidBits", "0xdf") +
+                D("PortType", "4") +
+                D("Version", "0x101") +
+                D("Command", "0x406") +
+                D("Status", "0x10") +
+                D("Bus", "0x0") +
+                D("Device", "0x1c") +
+                D("Function", "0x3") +
+                D("Segment", "0x0") +
+                D("SecondaryBus", "0x0") +
+                D("SecondaryDevice", "0x0") +
+                D("SecondaryFunction", "0x0") +
+                D("VendorID", "0x8086") +
+                D("DeviceID", "0x7a3b") +
+                D("ClassCode", "0x30400") +
+                D("DeviceSerialNumber", "0x0") +
+                D("BridgeControl", "0x0") +
+                D("BridgeStatus", "0x0") +
+                D("UncorrectableErrorStatus", "0x2021") +
+                D("CorrectableErrorStatus", "0x1041") +
+                D("HeaderLog", "00000000000000000000000000000000") +
+                D("PrimaryDeviceName", "PCI\\VEN_8086&DEV_7A3B&SUBSYS_88821043&REV_11") +
+                D("SecondaryDeviceName", "");
+            string details = EventLogImporter.BuildDetails(whea,
+                EventXml("Microsoft-Windows-WHEA-Logger", 17, "System", data));
+            Check("whea 17 severity/component", details.Contains("Severity: Corrected hardware error") &&
+                details.Contains("Component: PCI Express Root Port") &&
+                details.Contains("Error Source: Advanced Error Reporting (PCI Express) [value 4]"), details);
+            Check("whea 17 valid bits", details.Contains(
+                "Valid Bits: 0x000000DF (Port Type, Version, Command/Status, Device ID, Device Serial Number, PCI Express Capability, AER Information)"), details);
+            Check("whea 17 command/status", details.Contains(
+                "Command: 0x00000406 (Memory Space, Bus Master, Interrupt Disable)") &&
+                details.Contains("Status: 0x00000010 (Capabilities List)"), details);
+            Check("whea 17 vendor/class", details.Contains("Vendor ID: 0x8086 (Intel Corporation)") &&
+                details.Contains("Class Code: 0x030400 (Display controller / subclass 0x04)"), details);
+            Check("whea 17 aer decode", details.Contains(
+                "Uncorrectable Error Status: 0x00002021 (Data Link Protocol Error, Completion Timeout, ACS Violation)") &&
+                details.Contains(
+                "Correctable Error Status: 0x00001041 (Receiver Error, Bad TLP, Replay Timer Timeout)"), details);
+            Check("whea 17 hides zero blobs", !details.Contains("Header Log") &&
+                !details.Contains("Bridge Control") && !details.Contains("Secondary Bus"), details);
+            Check("whea 17 baseline context", details.Contains("Event Record ID: 123") &&
+                details.Contains("Process ID: 4, Thread ID: 8") &&
+                details.Contains("S-1-5-18") && details.Contains("Computer: TESTPC"), details);
+
+            DiagnosticEvent memory = new DiagnosticEvent {
+                Id = 48, Log = "System", Provider = "Microsoft-Windows-WHEA-Logger", Level = "Error"
+            };
+            string memData =
+                D("ErrorSource", "0") +
+                D("ErrorBank", "5") +
+                D("MCi_STATUS", "0xAC0000000000000F") +
+                D("PhysicalAddress", "0x0000000123456000") +
+                D("MCi_MISC", "0x0000000000000086") +
+                D("FRUText", "Memory Bank 3");
+            string memDetails = EventLogImporter.BuildDetails(memory,
+                EventXml("Microsoft-Windows-WHEA-Logger", 48, "System", memData));
+            Check("whea 48 fatal memory", memDetails.Contains("Severity: Fatal hardware error") &&
+                memDetails.Contains("Component: Memory (machine check record)") &&
+                memDetails.Contains("Error Source: Machine Check Exception (MCE) [value 0]"), memDetails);
+            Check("whea 48 machine check record", memDetails.Contains("Error Bank: 5") &&
+                memDetails.Contains("MCA Status: 0xAC0000000000000F (Valid, Uncorrected, Misc Valid, Address Valid) MCA error code 0x000F") &&
+                memDetails.Contains("Physical Address: 0x0000000123456000") &&
+                memDetails.Contains("MCA Misc: 0x0000000000000086") &&
+                memDetails.Contains("FRU Text: Memory Bank 3"), memDetails);
+
+            DiagnosticEvent corrected = new DiagnosticEvent {
+                Id = 49, Log = "System", Provider = "Microsoft-Windows-WHEA-Logger", Level = "Warning"
+            };
+            string correctedDetails = EventLogImporter.BuildDetails(corrected,
+                EventXml("Microsoft-Windows-WHEA-Logger", 49, "System",
+                    D("ErrorSource", "0") + D("ErrorBank", "2") + D("MCi_STATUS", "0") +
+                    D("PhysicalAddress", "0") + D("MCi_MISC", "0") + D("FRUText", "")));
+            Check("whea 49 corrected memory", correctedDetails.Contains("Severity: Corrected hardware error") &&
+                correctedDetails.Contains("Component: Memory (machine check record)") &&
+                correctedDetails.Contains("Error Bank: 2"), correctedDetails);
+
+            DiagnosticEvent bridge = new DiagnosticEvent {
+                Id = 17, Log = "System", Provider = "Microsoft-Windows-WHEA-Logger"
+            };
+            string bridgeDetails = EventLogImporter.BuildDetails(bridge,
+                EventXml("Microsoft-Windows-WHEA-Logger", 17, "System",
+                    D("ErrorSource", "4") + D("ClassCode", "0x60400")));
+            Check("whea class bridge", bridgeDetails.Contains(
+                "Class Code: 0x060400 (Bridge / PCI-to-PCI bridge)"), bridgeDetails);
+        }
+
+        static void TestPowerAndShutdownDetails()
+        {
+            DiagnosticEvent power41 = new DiagnosticEvent {
+                Id = 41, Log = "System", Provider = "Microsoft-Windows-Kernel-Power", Level = "Critical"
+            };
+            string p41 =
+                D("BugcheckCode", "156") +
+                D("BugcheckParameter1", "0x0000000000000004") +
+                D("BugcheckParameter2", "0xFFFFF80012345678") +
+                D("BugcheckParameter3", "0x0000000000000000") +
+                D("BugcheckParameter4", "0x0000000000000000") +
+                D("SleepInProgress", "0") +
+                D("PowerButtonTimestamp", "0") +
+                D("BootAppStatus", "0") +
+                D("ConnectedStandbyInProgress", "0") +
+                D("BugcheckInfoFromEFI", "0") +
+                D("LidState", "1") +
+                D("WHEABootErrorCount", "2");
+            string power41Details = EventLogImporter.BuildDetails(power41,
+                EventXml("Microsoft-Windows-Kernel-Power", 41, "System", p41));
+            Check("power 41 bugcheck", power41Details.Contains(
+                "Bugcheck Code: 0x0000009C (MACHINE_CHECK_EXCEPTION") &&
+                power41Details.Contains("Bugcheck Parameter 1: 0x0000000000000004") &&
+                power41Details.Contains("Bugcheck Parameter 2: 0xFFFFF80012345678"), power41Details);
+            Check("power 41 fields", power41Details.Contains("Sleep In Progress: false") &&
+                power41Details.Contains("Power Button Timestamp: 0 (not set)") &&
+                power41Details.Contains("Connected Standby In Progress: false") &&
+                power41Details.Contains("Lid State: 1 (closed)") &&
+                power41Details.Contains("WHEA Boot Error Count: 2"), power41Details);
+
+            DiagnosticEvent power42 = new DiagnosticEvent {
+                Id = 42, Log = "System", Provider = "Microsoft-Windows-Kernel-Power"
+            };
+            power42.Data.Add("4");
+            power42.Data.Add("4");
+            power42.Data.Add("0x0");
+            power42.Data.Add("0x0");
+            power42.Data.Add("1");
+            string power42Details = EventLogImporter.BuildDetails(power42,
+                EventXml("Microsoft-Windows-Kernel-Power", 42, "System", ""));
+            Check("power 42 sleep states", power42Details.Contains("Target State: S3 sleep (4)") &&
+                power42Details.Contains("Effective State: S3 sleep (4)") &&
+                power42Details.Contains("Transitions To On: 1") &&
+                !power42Details.Contains("Reason: "), power42Details);
+
+            DiagnosticEvent power107 = new DiagnosticEvent {
+                Id = 107, Log = "System", Provider = "Microsoft-Windows-Kernel-Power"
+            };
+            string power107Details = EventLogImporter.BuildDetails(power107,
+                EventXml("Microsoft-Windows-Kernel-Power", 107, "System",
+                    D("TargetState", "5") + D("EffectiveState", "5") + D("Reason", "0x0") +
+                    D("Flags", "0x0") + D("TransitionsToOn", "1")));
+            Check("power 107 resume", power107Details.Contains("Target State: S4 hibernate (5)") &&
+                power107Details.Contains("Effective State: S4 hibernate (5)"), power107Details);
+
+            DiagnosticEvent shutdown = new DiagnosticEvent {
+                Id = 1074, Log = "System", Provider = "User32", Level = "Information"
+            };
+            string shutdownData =
+                D("param1", "C:\\Windows\\System32\\shutdown.exe (TESTPC)") +
+                D("param2", "TESTPC") +
+                D("param3", "Application: Hung") +
+                D("param4", "0x80040005") +
+                D("param5", "power off") +
+                D("param6", "Installing updates") +
+                D("param7", "TESTPC\\user");
+            string shutdownDetails = EventLogImporter.BuildDetails(shutdown,
+                EventXml("User32", 1074, "System", shutdownData));
+            Check("user32 1074 details", shutdownDetails.Contains(
+                "Initiating Process: C:\\Windows\\System32\\shutdown.exe (TESTPC)") &&
+                shutdownDetails.Contains("Initiating Process Name: shutdown.exe") &&
+                shutdownDetails.Contains("Computer Name: TESTPC") &&
+                shutdownDetails.Contains("Shutdown Reason: Application: Hung") &&
+                shutdownDetails.Contains("Shutdown Type: power off") &&
+                shutdownDetails.Contains("Comment: Installing updates") &&
+                shutdownDetails.Contains("Requested By User: TESTPC\\user"), shutdownDetails);
+            Check("user32 1074 reason decode", shutdownDetails.Contains(
+                "Reason Code: 0x80040005 (Major: Application; Minor: Hung; Flags: Planned)"), shutdownDetails);
+
+            DiagnosticEvent start6005 = new DiagnosticEvent { Id = 6005, Log = "System", Provider = "EventLog" };
+            DiagnosticEvent stop6006 = new DiagnosticEvent { Id = 6006, Log = "System", Provider = "EventLog" };
+            Check("eventlog 6005", EventLogImporter.BuildDetails(start6005,
+                EventXml("EventLog", 6005, "System", "")).Contains("Event Log Service: Started"), "missing 6005");
+            Check("eventlog 6006", EventLogImporter.BuildDetails(stop6006,
+                EventXml("EventLog", 6006, "System", "")).Contains("Event Log Service: Stopped cleanly"), "missing 6006");
+
+            DiagnosticEvent event6008 = new DiagnosticEvent {
+                Id = 6008, Log = "System", Provider = "EventLog", Level = "Error"
+            };
+            event6008.Data.Add("11:51:25 \u03C0\u03BC");
+            event6008.Data.Add("\u200E1/\u200E12/\u200E2026");
+            event6008.Data.Add("");
+            event6008.Data.Add("");
+            event6008.Data.Add("12");
+            event6008.Data.Add("");
+            event6008.Data.Add("");
+            string data6008 = P("11:51:25 \u03C0\u03BC") + P("\u200E1/\u200E12/\u200E2026") +
+                P("") + P("") + P("12") + P("") + P("") +
+                "<Binary>EA070C00020001000B00330019009801EA070C000200010009003300190098013C0000003C000000000000000000000000000000000000000000000000000000</Binary>";
+            string details6008 = EventLogImporter.BuildDetails(event6008,
+                EventXml("EventLog", 6008, "System", data6008));
+            Check("eventlog 6008 shutdown", details6008.Contains("Reported Shutdown Time: 11:51:25") &&
+                details6008.Contains("Reported Shutdown Date: 1/12/2026") &&
+                details6008.Contains("Additional Shutdown Data (Data 5): 12"), details6008);
+            Check("eventlog 6008 binary time", details6008.Contains(
+                "Last Shutdown Time (local, from event binary): 2026-12-01 11:51:25.408") &&
+                details6008.Contains(
+                "Last Shutdown Time (UTC, from event binary): 2026-12-01 09:51:25.408"), details6008);
+
+            DiagnosticEvent event6013 = new DiagnosticEvent {
+                Id = 6013, Log = "System", Provider = "EventLog", Level = "Information"
+            };
+            event6013.Data.Add(""); event6013.Data.Add(""); event6013.Data.Add(""); event6013.Data.Add("");
+            event6013.Data.Add("176086");
+            event6013.Data.Add("60");
+            event6013.Data.Add("-120 GTB Standard Time");
+            string data6013 = P("") + P("") + P("") + P("") + P("176086") + P("60") +
+                P("-120 GTB Standard Time") +
+                "<Binary>31002E003100000030000000570069006E0064006F00770073002000310030002000500072006F000000310030002E0030002E003200360031003000300020004200750069006C0064002000320036003100300030002000200000004D0075006C0074006900700072006F0063006500730073006F007200200046007200650065000000320036003100300030002E00670065005F00720065006C0065006100730065002E003200340030003300330031002D00310034003300350000003600370031006200380032006500650000004E006F007400200041007600610069006C00610062006C00650000004E006F007400200041007600610069006C00610062006C00650000003900000032003800000036003500320035003400000034003000380000004B0072006F006E006F00730000000000</Binary>";
+            string details6013 = EventLogImporter.BuildDetails(event6013,
+                EventXml("EventLog", 6013, "System", data6013));
+            Check("eventlog 6013 uptime", details6013.Contains(
+                "System Uptime: 176086 seconds (2 days, 54 minutes, 46 seconds)") &&
+                details6013.Contains("Daylight Saving Bias (minutes): 60") &&
+                details6013.Contains("Time Zone: -120 GTB Standard Time"), details6013);
+            Check("eventlog 6013 binary strings", details6013.Contains(
+                "Embedded System Strings: Windows 10 Pro | 10.0.26100 Build 26100 | Multiprocessor Free"), details6013);
+        }
+
+        static void TestApplicationDetails()
+        {
+            DiagnosticEvent appError = new DiagnosticEvent {
+                Id = 1000, Log = "Application", Provider = "Application Error", Level = "Error"
+            };
+            string errorData =
+                D("AppName", "ArmourySocketServer.exe") +
+                D("AppVersion", "0.1.20.13") +
+                D("AppTimeStamp", "66bb1e92") +
+                D("ModuleName", "ArmourySocketServer.exe") +
+                D("ModuleVersion", "0.1.20.13") +
+                D("ModuleTimeStamp", "66bb1e92") +
+                D("ExceptionCode", "c0000409") +
+                D("FaultingOffset", "000000000011f0c1") +
+                D("ProcessId", "0x3310") +
+                D("ProcessCreationTime", "0x1dd89a7244987ee") +
+                D("AppPath", "C:\\Program Files (x86)\\ASUS\\ArmourySocketServer.exe") +
+                D("ModulePath", "C:\\Program Files (x86)\\ASUS\\ArmourySocketServer.exe") +
+                D("IntegratorReportId", "83b01111-5f55-488d-9454-d8a942255555") +
+                D("ExtraContext", "extra-value");
+            string errorDetails = EventLogImporter.BuildDetails(appError,
+                EventXml("Application Error", 1000, "Application", errorData));
+            Check("app error 1000 details", errorDetails.Contains("App Name: ArmourySocketServer.exe") &&
+                errorDetails.Contains("App Version: 0.1.20.13") &&
+                errorDetails.Contains("App Timestamp: 66bb1e92 (2024-08-13 08:51:30 UTC)") &&
+                errorDetails.Contains("Module Timestamp: 66bb1e92 (2024-08-13 08:51:30 UTC)"), errorDetails);
+            Check("app error 1000 process/exception", errorDetails.Contains(
+                "Exception Code: c0000409 (Stack buffer overrun / fast fail)") &&
+                errorDetails.Contains("Faulting Offset: 000000000011f0c1") &&
+                errorDetails.Contains("Process ID: 0x3310 (13072)") &&
+                errorDetails.Contains("Process Creation Time: 0x1dd89a7244987ee (2026-12-11 19:38:05.232 UTC)") &&
+                errorDetails.Contains("Report ID: 83b01111-5f55-488d-9454-d8a942255555"), errorDetails);
+            Check("app error 1000 extra fields", errorDetails.Contains("Extra Context: extra-value"), errorDetails);
+
+            DiagnosticEvent hang = new DiagnosticEvent {
+                Id = 1002, Log = "Application", Provider = "Application Hang", Level = "Error"
+            };
+            string hangData =
+                D("AppName", "qbittorrent_5.3.1_x64_setup.exe") +
+                D("AppVersion", "5.3.1.0") +
+                D("ProcessId", "0xdf24") +
+                D("StartTime", "0x1dd899d2f913b2c") +
+                D("TerminationTime", "4294967295") +
+                D("ExeFileName", "C:\\Users\\Giampanos\\Desktop\\qbittorrent_5.3.1_x64_setup.exe") +
+                D("ReportId", "a0e07056-1d82-48fb-828e-9550b8177326") +
+                D("PackageFullName", "") +
+                D("PackageRelativeAppId", "") +
+                D("HangType", "Top level window is idle");
+            string hangDetails = EventLogImporter.BuildDetails(hang,
+                EventXml("Application Hang", 1002, "Application", hangData));
+            Check("app hang 1002 details", hangDetails.Contains("Application: qbittorrent_5.3.1_x64_setup.exe") &&
+                hangDetails.Contains("Application Version: 5.3.1.0") &&
+                hangDetails.Contains("Process ID: 0xDF24 (57124)") &&
+                hangDetails.Contains("Start Time: 0x1dd899d2f913b2c (2026-12-11 18:26:49.190 UTC)") &&
+                hangDetails.Contains("Termination Time: 4294967295 (not set / no termination time recorded)") &&
+                hangDetails.Contains("Hang Type: Top level window is idle"), hangDetails);
+
+            DiagnosticEvent dotnet = new DiagnosticEvent {
+                Id = 1026, Log = "Application", Provider = ".NET Runtime", Level = "Error"
+            };
+            string blob = "Application: Test.exe\n" +
+                "Framework Version: v4.0.30319\n" +
+                "Description: The process was terminated due to an unhandled exception.\n" +
+                "Exception Info: System.Runtime.Serialization.InvalidDataContractException\n" +
+                "   at NiasWorkshop.EmbeddedStore.Save(NiasWorkshop.InventoryData)\n" +
+                "   at NiasWorkshop.TestProgram.Main()\n";
+            dotnet.Data.Add(blob);
+            string dotnetDetails = EventLogImporter.BuildDetails(dotnet,
+                EventXml(".NET Runtime", 1026, "Application", P(blob)));
+            Check("dotnet 1026 details", dotnetDetails.Contains("Application: Test.exe") &&
+                dotnetDetails.Contains("Framework Version: v4.0.30319") &&
+                dotnetDetails.Contains("Exception Type: System.Runtime.Serialization.InvalidDataContractException") &&
+                !dotnetDetails.Contains("Exception Info:"), dotnetDetails);
+            Check("dotnet 1026 stack trace", dotnetDetails.Contains("Stack Trace:") &&
+                dotnetDetails.Contains("  at NiasWorkshop.EmbeddedStore.Save(NiasWorkshop.InventoryData)") &&
+                dotnetDetails.Contains("  at NiasWorkshop.TestProgram.Main()"), dotnetDetails);
+
+            DiagnosticEvent shell = new DiagnosticEvent {
+                Id = 1002, Log = "Application", Provider = "Microsoft-Windows-Winlogon", Level = "Information"
+            };
+            shell.Data.Add("C:\\Windows\\system32\\userinit.exe");
+            string shellDetails = EventLogImporter.BuildDetails(shell,
+                EventXml("Microsoft-Windows-Winlogon", 1002, "Application",
+                    P("C:\\Windows\\system32\\userinit.exe")));
+            Check("winlogon 1002 shell restart", shellDetails.Contains(
+                "Shell Executable Restarted: C:\\Windows\\system32\\userinit.exe") &&
+                shellDetails.Contains("Shell Process: userinit.exe"), shellDetails);
+
+            DiagnosticEvent logon = new DiagnosticEvent {
+                Id = 7001, Log = "System", Provider = "Microsoft-Windows-Winlogon", Level = "Information"
+            };
+            string logonDetails = EventLogImporter.BuildDetails(logon,
+                EventXml("Microsoft-Windows-Winlogon", 7001, "System",
+                    D("TSId", "1") + D("UserSid", "S-1-5-18")));
+            Check("winlogon 7001 logon", logonDetails.Contains(
+                "Notification Session ID (TSId): 1 (console session)") &&
+                logonDetails.Contains("Notification User: ") &&
+                logonDetails.Contains("S-1-5-18"), logonDetails);
+        }
+
+        static void TestWerAndSystemDetails()
+        {
+            DiagnosticEvent werStore = new DiagnosticEvent {
+                Id = 1001, Log = "Application", Provider = "Windows Error Reporting", Level = "Information"
+            };
+            string attached = "\n\\\\?\\C:\\ProgramData\\Microsoft\\Windows\\WER\\Temp\\WER.f3e68f9c-a583-4790-8d6c-7a1870fd4e06.tmp.WERInternalMetadata.xml";
+            string storeData =
+                D("Bucket", "1712786699654536539") +
+                D("BucketType", "5") +
+                D("EventName", "StoreAgentInstallFailure1") +
+                D("Response", "Not available") +
+                D("CabId", "0") +
+                D("P1", "Update;MoUpdateOrchestratorUserScan-MoUsoCoreWorker-SearchForAllUpdatesWithUpdateOptionsAsync") +
+                D("P2", "80073d02") +
+                D("P3", "26100") +
+                D("P4", "9711") +
+                D("P5", "Windows.Desktop") +
+                D("P6", "B") +
+                D("P7", "") + D("P8", "") + D("P9", "") + D("P10", "") +
+                D("AttachedFiles", attached) +
+                D("StorePath", "\\\\?\\C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportArchive\\NonCritical_Update;MoUpdateO") +
+                D("AnalysisSymbol", "") +
+                D("Rechecking", "0") +
+                D("ReportId", "38f1c78e-ee3d-4bcb-a88c-08ec851237a5") +
+                D("ReportStatus", "268435456") +
+                D("HashedBucket", "706c3a81c213ccf277c50a6db8ec1d5b") +
+                D("CabGuid", "0");
+            string storeDetails = EventLogImporter.BuildDetails(werStore,
+                EventXml("Windows Error Reporting", 1001, "Application", storeData));
+            Check("wer storeagent labels", storeDetails.Contains("Event Name: StoreAgentInstallFailure1") &&
+                storeDetails.Contains("Operation (P1): Update;MoUpdateOrchestratorUserScan") &&
+                storeDetails.Contains("Build (P3): 26100") &&
+                storeDetails.Contains("Revision (P4): 9711") &&
+                storeDetails.Contains("Platform (P5): Windows.Desktop") &&
+                storeDetails.Contains("Stage (P6): B"), storeDetails);
+            Check("wer storeagent error", storeDetails.Contains(
+                "Error Code (P2): 80073d02 -> 0x80073D02 ("), storeDetails);
+            Check("wer storeagent files", storeDetails.Contains("Attached Files:") &&
+                storeDetails.Contains("WERInternalMetadata.xml") &&
+                storeDetails.Contains("Report Archive Path: ") &&
+                storeDetails.Contains("Rechecking for Solution: false") &&
+                storeDetails.Contains("Report Status: 268435456 (0x10000000)") &&
+                storeDetails.Contains("Hashed Bucket: 706c3a81c213ccf277c50a6db8ec1d5b") &&
+                !storeDetails.Contains("Cab ID:") && !storeDetails.Contains("Cab GUID:"), storeDetails);
+
+            DiagnosticEvent werCrash = new DiagnosticEvent {
+                Id = 1001, Log = "Application", Provider = "Windows Error Reporting"
+            };
+            string crashData =
+                D("Bucket", "1234") + D("BucketType", "5") + D("EventName", "APPCRASH") +
+                D("Response", "Not available") + D("CabId", "0") +
+                D("P1", "demo.exe") + D("P2", "1.0.0.0") + D("P3", "66bb1e92") +
+                D("P4", "module.dll") + D("P5", "2.0.0.0") + D("P6", "66bb1e92") +
+                D("P7", "c0000005") + D("P8", "00007ff61234abcd") + D("P9", "") + D("P10", "") +
+                D("ReportId", "abc") + D("ReportStatus", "2049") + D("HashedBucket", "deadbeef");
+            string crashDetails = EventLogImporter.BuildDetails(werCrash,
+                EventXml("Windows Error Reporting", 1001, "Application", crashData));
+            Check("wer appcrash labels", crashDetails.Contains("Application Name (P1): demo.exe") &&
+                crashDetails.Contains("Module Name (P4): module.dll") &&
+                crashDetails.Contains("Application Timestamp (P3): 66bb1e92 (2024-08-13 08:51:30 UTC)") &&
+                crashDetails.Contains("Module Timestamp (P6): 66bb1e92 (2024-08-13 08:51:30 UTC)") &&
+                crashDetails.Contains("Exception Code (P7): c0000005 (Access violation)") &&
+                crashDetails.Contains("Fault Offset (P8): 00007ff61234abcd"), crashDetails);
+            Check("wer report status hex", crashDetails.Contains("Report Status: 2049 (0x00000801)") &&
+                crashDetails.Contains("Hashed Bucket: deadbeef"), crashDetails);
+
+            DiagnosticEvent werKernel = new DiagnosticEvent {
+                Id = 1001, Log = "Application", Provider = "Windows Error Reporting"
+            };
+            string kernelDetails = EventLogImporter.BuildDetails(werKernel,
+                EventXml("Windows Error Reporting", 1001, "Application",
+                    D("EventName", "LiveKernelEvent") + D("P1", "141") + D("P2", "ffffc00012345678")));
+            Check("wer livekernelevent", kernelDetails.Contains(
+                "Bug Check Code (P1): 141 -> 0x00000141 (VIDEO_ENGINE_TIMEOUT_DETECTED") &&
+                kernelDetails.Contains("Bug Check Parameter 1 (P2): ffffc00012345678"), kernelDetails);
+
+            DiagnosticEvent werBlue = new DiagnosticEvent {
+                Id = 1001, Log = "Application", Provider = "Windows Error Reporting"
+            };
+            string blueDetails = EventLogImporter.BuildDetails(werBlue,
+                EventXml("Windows Error Reporting", 1001, "Application",
+                    D("EventName", "BlueScreen") + D("P1", "9c")));
+            Check("wer bluescreen", blueDetails.Contains(
+                "Bug Check Code (P1): 9c -> 0x0000009C (MACHINE_CHECK_EXCEPTION"), blueDetails);
+
+            DiagnosticEvent werSystem = new DiagnosticEvent {
+                Id = 1001, Log = "System", Provider = "Microsoft-Windows-WER-SystemErrorReporting", Level = "Error"
+            };
+            string sysData =
+                D("param1", "0x00000124 (0x0000000000000000, 0xFFFFF80012345678, 0x0000000000000000, 0x0000000000000000)") +
+                D("param2", "C:\\Windows\\MEMORY.DMP") +
+                D("param3", "11111111-2222-3333-4444-555555555555");
+            string sysDetails = EventLogImporter.BuildDetails(werSystem,
+                EventXml("Microsoft-Windows-WER-SystemErrorReporting", 1001, "System", sysData));
+            Check("wer system 1001", sysDetails.Contains(
+                "Bug Check Code: 0x00000124 (WHEA_UNCORRECTABLE_ERROR") &&
+                sysDetails.Contains("Bug Check Parameters: 0x0000000000000000, 0xFFFFF80012345678") &&
+                sysDetails.Contains("Crash Dump File: C:\\Windows\\MEMORY.DMP") &&
+                sysDetails.Contains("Report ID: 11111111-2222-3333-4444-555555555555"), sysDetails);
+
+            DiagnosticEvent werSystemPos = new DiagnosticEvent {
+                Id = 1001, Log = "System", Provider = "Microsoft-Windows-WER-SystemErrorReporting", Level = "Error"
+            };
+            werSystemPos.Data.Add("0x0000009c (0x0000000000000004)");
+            werSystemPos.Data.Add("C:\\Windows\\Minidump\\010126-01.dmp");
+            werSystemPos.Data.Add("report-id");
+            string sysPosDetails = EventLogImporter.BuildDetails(werSystemPos,
+                EventXml("Microsoft-Windows-WER-SystemErrorReporting", 1001, "System", ""));
+            Check("wer system 1001 positional", sysPosDetails.Contains(
+                "Bug Check Code: 0x0000009C (MACHINE_CHECK_EXCEPTION") &&
+                sysPosDetails.Contains("Crash Dump File: C:\\Windows\\Minidump\\010126-01.dmp"), sysPosDetails);
+        }
+
+        static void TestBootFirmwareDetails()
+        {
+            DiagnosticEvent boot153 = new DiagnosticEvent {
+                Id = 153, Log = "System", Provider = "Microsoft-Windows-Kernel-Boot", Level = "Information"
+            };
+            string vbs = D("Status", "0") + D("EnableDisableReason", "5") + D("VsmPolicy", "515");
+            string vbsDetails = EventLogImporter.BuildDetails(boot153,
+                EventXml("Microsoft-Windows-Kernel-Boot", 153, "System", vbs));
+            Check("kernel-boot 153 vbs", vbsDetails.Contains("Status: 0 (no error)") &&
+                vbsDetails.Contains("Enable/Disable Reason: 5 (VBS is disabled because the hypervisor is unavailable)") &&
+                vbsDetails.Contains("VBS Policy: 0x00000203 (VBS Enabled, VSM Required, Boot Chain Signer Soft Enforced)"), vbsDetails);
+
+            DiagnosticEvent boot156 = new DiagnosticEvent {
+                Id = 156, Log = "System", Provider = "Microsoft-Windows-Kernel-Boot", Level = "Information"
+            };
+            string vbs156 = EventLogImporter.BuildDetails(boot156,
+                EventXml("Microsoft-Windows-Kernel-Boot", 156, "System", vbs));
+            Check("kernel-boot 156 vbs", vbs156.Contains(
+                "VBS Policy: 0x00000203 (VBS Enabled, VSM Required, Boot Chain Signer Soft Enforced)"), vbs156);
+
+            DiagnosticEvent boot18 = new DiagnosticEvent {
+                Id = 18, Log = "System", Provider = "Microsoft-Windows-Kernel-Boot"
+            };
+            Check("kernel-boot 18", EventLogImporter.BuildDetails(boot18,
+                EventXml("Microsoft-Windows-Kernel-Boot", 18, "System", D("EntryCount", "1")))
+                .Contains("Boot Options Count: 1"), "missing 18");
+
+            DiagnosticEvent tpm = new DiagnosticEvent { Id = 18, Log = "System", Provider = "TPM" };
+            string tpmDetails = EventLogImporter.BuildDetails(tpm,
+                EventXml("TPM", 18, "System", D("driverFile", "0x14") + D("lineNumber", "217") + D("Data", "0")));
+            Check("tpm 18", tpmDetails.Contains("TPM Driver File: 0x14 (20)") &&
+                tpmDetails.Contains("TPM Driver Line Number: 217") &&
+                tpmDetails.Contains("TPM Data: 0"), tpmDetails);
+
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 48; i++) hex.Append("AB");
+            DiagnosticEvent bt = new DiagnosticEvent { Id = 18, Log = "System", Provider = "BTHUSB" };
+            string btDetails = EventLogImporter.BuildDetails(bt,
+                EventXml("BTHUSB", 18, "System", "<Binary>" + hex.ToString() + "</Binary>"));
+            Check("bthusb 18 binary", btDetails.Contains(
+                "Bluetooth Event Data: 48 bytes of binary data (not shown)") &&
+                !btDetails.Contains("ABABABAB") && btDetails.Contains("Event Record ID: 123"), btDetails);
+
+            DiagnosticEvent cpu = new DiagnosticEvent {
+                Id = 55, Log = "System", Provider = "Microsoft-Windows-Kernel-Processor-Power"
+            };
+            string cpuData =
+                D("Group", "0") + D("Number", "27") + D("IdleStateCount", "3") +
+                D("IdleImplementation", "1") + D("NominalFrequency", "3400") +
+                D("MaximumPerformancePercent", "980") + D("MinimumPerformancePercent", "100") +
+                D("MinimumThrottlePercent", "3") + D("PerformanceImplementation", "3");
+            string cpuDetails = EventLogImporter.BuildDetails(cpu,
+                EventXml("Microsoft-Windows-Kernel-Processor-Power", 55, "System", cpuData));
+            Check("processor power 55", cpuDetails.Contains("Processor: 27 (group 0)") &&
+                cpuDetails.Contains("Idle State Count: 3") &&
+                cpuDetails.Contains("Idle State Type: ACPI Idle (C) States (1)") &&
+                cpuDetails.Contains("Nominal Frequency: 3400 MHz") &&
+                cpuDetails.Contains("Maximum Performance: 980% (9.80x nominal)") &&
+                cpuDetails.Contains("Minimum Performance: 100% (1.00x nominal)") &&
+                cpuDetails.Contains("Minimum Throttle: 3%") &&
+                cpuDetails.Contains("Performance State Type: ACPI Collaborative Processor Performance Control (3)"), cpuDetails);
+
+            DiagnosticEvent kg11 = new DiagnosticEvent {
+                Id = 11, Log = "System", Provider = "Microsoft-Windows-Kernel-General"
+            };
+            string kg11Data =
+                D("ExtraStringLength", "68") +
+                D("ExtraString", "\\??\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy6\\WINDOWS\\System32\\config\\SOFTWARE") +
+                D("TmId", "{3f6a477e-f87e-11f1-9718-94bb43408961}") +
+                D("RmId", "{3f6a477d-f87e-11f1-9718-94bb43408961}") +
+                D("Status", "0xc00000a2") +
+                D("InternalCode", "7");
+            string kg11Details = EventLogImporter.BuildDetails(kg11,
+                EventXml("Microsoft-Windows-Kernel-General", 11, "System", kg11Data));
+            Check("kernel-general 11", kg11Details.Contains(
+                "Hive Path: \\??\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy6\\WINDOWS\\System32\\config\\SOFTWARE") &&
+                kg11Details.Contains("Transaction Manager ID: {3f6a477e-f87e-11f1-9718-94bb43408961}") &&
+                kg11Details.Contains("Status: 0xC00000A2 (STATUS_MEDIA_WRITE_PROTECTED") &&
+                kg11Details.Contains("Internal Code: 7"), kg11Details);
+
+            DiagnosticEvent kg15 = new DiagnosticEvent {
+                Id = 15, Log = "System", Provider = "Microsoft-Windows-Kernel-General"
+            };
+            string kg15Data =
+                D("HiveNameLength", "44") +
+                D("HiveName", "\\??\\C:\\WINDOWS\\AppCompat\\Programs\\Amcache.hve") +
+                D("OriginalSize", "9375744") +
+                D("NewSize", "9375744");
+            string kg15Details = EventLogImporter.BuildDetails(kg15,
+                EventXml("Microsoft-Windows-Kernel-General", 15, "System", kg15Data));
+            Check("kernel-general 15", kg15Details.Contains(
+                "Hive Path: \\??\\C:\\WINDOWS\\AppCompat\\Programs\\Amcache.hve") &&
+                kg15Details.Contains("Original Size: 9,375,744 bytes (8.94 MB)") &&
+                kg15Details.Contains("New Size: 9,375,744 bytes (8.94 MB)"), kg15Details);
+        }
+
+        static void TestStorageDeviceDetails()
+        {
+            DiagnosticEvent ntfs98 = new DiagnosticEvent {
+                Id = 98, Log = "System", Provider = "Microsoft-Windows-Ntfs", Level = "Information"
+            };
+            string ntfs98Data = D("DriveName", "Boot") +
+                D("DeviceName", "\\Device\\HarddiskVolumeShadowCopy5") +
+                D("CorruptionActionState", "0");
+            string ntfs98Details = EventLogImporter.BuildDetails(ntfs98,
+                EventXml("Microsoft-Windows-Ntfs", 98, "System", ntfs98Data));
+            Check("ntfs 98", ntfs98Details.Contains(
+                "Volume: Boot (\\Device\\HarddiskVolumeShadowCopy5)") &&
+                ntfs98Details.Contains("Corruption Action State: 0 (healthy / no action currently needed)"), ntfs98Details);
+
+            DiagnosticEvent ntfs140 = new DiagnosticEvent {
+                Id = 140, Log = "System", Provider = "Microsoft-Windows-Ntfs", Level = "Warning"
+            };
+            string ntfs140Data =
+                D("VolumeId", "{11111111-2222-3333-4444-555555555555}") +
+                D("VolumeNameLength", "10") +
+                D("DeviceName", "\\Device\\HarddiskVolume3") +
+                D("DeviceNameLength", "24") +
+                D("FailureStatus", "3221225534") +
+                D("DeviceGuid", "{66666666-7777-8888-9999-000000000000}") +
+                D("DeviceGuidLength", "38") +
+                D("DeviceManufacturer", "Samsung") +
+                D("DeviceManufacturerLength", "8") +
+                D("DeviceModel", "990 PRO") +
+                D("DeviceModelLength", "8") +
+                D("DeviceRevision", "1B2QJXD7") +
+                D("DeviceRevisionLength", "8") +
+                D("DeviceSerialNumber", "S6Z1NJ0T123456") +
+                D("DeviceSerialNumberLength", "14") +
+                D("BusType", "17") +
+                D("AdapterSerialNumber", "ADAPTER123") +
+                D("AdapterSerialNumberLength", "10");
+            string ntfs140Details = EventLogImporter.BuildDetails(ntfs140,
+                EventXml("Microsoft-Windows-Ntfs", 140, "System", ntfs140Data));
+            Check("ntfs 140 volume/device", ntfs140Details.Contains(
+                "Volume ID: {11111111-2222-3333-4444-555555555555}") &&
+                ntfs140Details.Contains("Device: \\Device\\HarddiskVolume3") &&
+                ntfs140Details.Contains("Failure Status: 0xC000003E (STATUS_DATA_ERROR") &&
+                ntfs140Details.Contains("Device GUID: {66666666-7777-8888-9999-000000000000}"), ntfs140Details);
+            Check("ntfs 140 hardware fields", ntfs140Details.Contains("Device Manufacturer: Samsung") &&
+                ntfs140Details.Contains("Device Model: 990 PRO") &&
+                ntfs140Details.Contains("Device Revision: 1B2QJXD7") &&
+                ntfs140Details.Contains("Device Serial Number: S6Z1NJ0T123456") &&
+                ntfs140Details.Contains("Bus Type: NVMe (17)") &&
+                ntfs140Details.Contains("Adapter Serial Number: ADAPTER123") &&
+                !ntfs140Details.Contains("Length"), ntfs140Details);
+
+            DiagnosticEvent ntfs55 = new DiagnosticEvent {
+                Id = 55, Log = "System", Provider = "Microsoft-Windows-Ntfs", Level = "Error",
+                Message = "The file system structure on the disk is corrupt and unusable."
+            };
+            ntfs55.Data.Add("\\Device\\HarddiskVolume2");
+            ntfs55.Data.Add("0");
+            string ntfs55Details = EventLogImporter.BuildDetails(ntfs55,
+                EventXml("Microsoft-Windows-Ntfs", 55, "System", ""));
+            Check("ntfs 55 positional", ntfs55Details.Contains(
+                "Volume / Device: \\Device\\HarddiskVolume2") &&
+                !ntfs55Details.Contains("Data 1: 0"), ntfs55Details);
+
+            DiagnosticEvent nv = new DiagnosticEvent {
+                Id = 153, Log = "System", Provider = "nvlddmkm", Level = "Error"
+            };
+            nv.Data.Add("\\Device\\Video8");
+            nv.Data.Add("Error occurred on GPUID: 100");
+            string nvDetails = EventLogImporter.BuildDetails(nv,
+                EventXml("nvlddmkm", 153, "System",
+                    P("\\Device\\Video8") + P("Error occurred on GPUID: 100")));
+            Check("nvidia 153", nvDetails.Contains("Graphics Device: \\Device\\Video8") &&
+                nvDetails.Contains("Driver Error: Error occurred on GPUID: 100") &&
+                nvDetails.Contains("GPU ID: 100 (0x64)"), nvDetails);
+
+            DiagnosticEvent display = new DiagnosticEvent {
+                Id = 4101, Log = "System", Provider = "Display", Level = "Warning",
+                Message = "Display driver nvlddmkm stopped responding and has successfully recovered."
+            };
+            display.Data.Add("\\Device\\Video8");
+            string displayDetails = EventLogImporter.BuildDetails(display,
+                EventXml("Display", 4101, "System", P("\\Device\\Video8")));
+            Check("display 4101", displayDetails.Contains("Display Driver: nvlddmkm") &&
+                displayDetails.Contains("Display Device: \\Device\\Video8"), displayDetails);
+
+            DiagnosticEvent storageNamed = new DiagnosticEvent {
+                Id = 129, Log = "System", Provider = "stornvme", Level = "Warning"
+            };
+            string storageData =
+                D("DeviceName", "\\Device\\RaidPort0") +
+                D("DriverNameLength", "12") +
+                D("Status", "3221225534") +
+                D("BusType", "17");
+            string storageDetails = EventLogImporter.BuildDetails(storageNamed,
+                EventXml("stornvme", 129, "System", storageData));
+            Check("storage named", storageDetails.Contains("Device: \\Device\\RaidPort0") &&
+                storageDetails.Contains("Status: 0xC000003E (STATUS_DATA_ERROR") &&
+                storageDetails.Contains("Bus Type: NVMe (17)") &&
+                !storageDetails.Contains("Driver Name Length"), storageDetails);
+
+            DiagnosticEvent disk = new DiagnosticEvent {
+                Id = 7, Log = "System", Provider = "disk", Level = "Error"
+            };
+            disk.Data.Add("\\Device\\Harddisk0\\DR0");
+            disk.Data.Add("0");
+            disk.Data.Add("3221225534");
+            string diskDetails = EventLogImporter.BuildDetails(disk,
+                EventXml("disk", 7, "System", ""));
+            Check("storage positional", diskDetails.Contains("Device: \\Device\\Harddisk0\\DR0") &&
+                diskDetails.Contains("Status / Error Code: 0xC000003E (STATUS_DATA_ERROR"), diskDetails);
+        }
+
+        static void TestGenericDetails()
+        {
+            DiagnosticEvent generic = new DiagnosticEvent {
+                Id = 9999, Log = "Application", Provider = "Contoso-Provider", Level = "Information"
+            };
+            string hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            string blob = "FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210";
+            string data =
+                D("Item", "first") + D("Item", "second") +
+                D("Notes", "line one\nline two") +
+                D("Hash", hash) + D("Blob", blob) + D("Zero", "0") +
+                D("Status", "0xc0000005") + D("BugcheckCode", "0x124") +
+                D("ExceptionCode", "c0000005") +
+                D("Guid", "12345678-1234-1234-1234-123456789abc");
+            string details = EventLogImporter.BuildDetails(generic,
+                EventXml("Contoso-Provider", 9999, "Application", data));
+            Check("generic duplicate fields", details.Contains("Item: first") &&
+                details.Contains("Item (2): second"), details);
+            Check("generic multiline fields", details.Contains("Notes: line one") &&
+                details.Contains("  line two"), details);
+            Check("generic hash kept blob hidden", details.Contains("Hash: " + hash) &&
+                !details.Contains("Blob:") && !details.Contains("FEDCBA") &&
+                details.Contains("Guid: 12345678-1234-1234-1234-123456789abc") &&
+                !details.Contains("Zero:"), details);
+            Check("generic decoded fields", details.Contains(
+                "Status: 0xC0000005 (STATUS_ACCESS_VIOLATION") &&
+                details.Contains("Bugcheck Code: 0x124 (WHEA_UNCORRECTABLE_ERROR") &&
+                details.Contains("Exception Code: c0000005 (Access violation)"), details);
+            Check("generic system context", details.Contains("Event Record ID: 123") &&
+                details.Contains("Process ID: 4, Thread ID: 8") &&
+                details.Contains("S-1-5-18") && details.Contains("Computer: TESTPC") &&
+                details.Contains("Event Metadata: Version 1, Task 2, Opcode 0, Keywords 0x8000000000000000"), details);
+
+            DiagnosticEvent positional = new DiagnosticEvent {
+                Id = 9998, Log = "System", Provider = "Unknown-Provider"
+            };
+            positional.Data.Add(new string('B', 64));
+            positional.Data.Add("12345678-1234-1234-1234-123456789abc");
+            string positionalDetails = EventLogImporter.BuildDetails(positional,
+                EventXml("Unknown-Provider", 9998, "System", ""));
+            Check("generic positional binary hidden", !positionalDetails.Contains("BBBBBBBB") &&
+                positionalDetails.Contains("Data 2: 12345678-1234-1234-1234-123456789abc"), positionalDetails);
+
+            DiagnosticEvent noData = new DiagnosticEvent {
+                Id = 17, Log = "System", Provider = "Microsoft-Windows-Subsys-SMSS", Level = "Error"
+            };
+            string noDataDetails = EventLogImporter.BuildDetails(noData,
+                EventXml("Microsoft-Windows-Subsys-SMSS", 17, "System", ""));
+            Check("generic baseline context only", noDataDetails.Contains("Event Record ID: 123") &&
+                noDataDetails.Contains("Process ID: 4, Thread ID: 8") &&
+                noDataDetails.Contains("S-1-5-18"), noDataDetails);
+
+            string err1053 = EventDetails.FormatErrorText("%%1053");
+            string errWin32 = EventDetails.FormatErrorText("%%2147942402");
+            Check("error text decode", err1053.StartsWith("0x0000041D (") && err1053.EndsWith(")") &&
+                errWin32.StartsWith("0x80070002 (") && errWin32.EndsWith(")"), err1053 + " / " + errWin32);
+        }
+
+        static string Esc(string value)
+        {
+            if (value == null) return "";
+            return value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
+                .Replace("\"", "&quot;");
+        }
+
+        static string D(string name, string value)
+        {
+            return "<Data Name=\"" + Esc(name) + "\">" + Esc(value) + "</Data>";
+        }
+
+        static string P(string value)
+        {
+            return "<Data>" + Esc(value) + "</Data>";
+        }
+
+        static string EventXml(string provider, int id, string channel, string data)
+        {
+            return "<Event xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\">" +
+                "<System><Provider Name=\"" + Esc(provider) + "\"/>" +
+                "<EventID>" + id.ToString(CultureInfo.InvariantCulture) + "</EventID>" +
+                "<Version>1</Version><Task>2</Task><Opcode>0</Opcode>" +
+                "<Keywords>0x8000000000000000</Keywords>" +
+                "<TimeCreated SystemTime=\"2026-12-16T09:04:31.0000000Z\"/>" +
+                "<EventRecordID>123</EventRecordID>" +
+                "<Execution ProcessID=\"4\" ThreadID=\"8\"/>" +
+                "<Channel>" + Esc(channel) + "</Channel>" +
+                "<Computer>TESTPC</Computer>" +
+                "<Security UserID=\"S-1-5-18\"/>" +
+                "</System><EventData>" + data + "</EventData></Event>";
         }
 
         static void Put(byte[] target, int offset, byte[] value)

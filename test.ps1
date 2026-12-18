@@ -22,6 +22,8 @@ $args = @(
     '/reference:System.Xml.dll',
     (Join-Path $root 'Models.cs'),
     (Join-Path $root 'ServiceLookup.cs'),
+    (Join-Path $root 'DeviceLookup.cs'),
+    (Join-Path $root 'EventDetails.cs'),
     (Join-Path $root 'CrashParser.cs'),
     (Join-Path $root 'EventLogImporter.cs'),
     (Join-Path $root 'Scanner.cs'),
