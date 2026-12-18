@@ -32,6 +32,7 @@ namespace NiasDiagnostic
             TestBootFirmwareDetails();
             TestStorageDeviceDetails();
             TestGenericDetails();
+            TestToolCatalog();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -1123,6 +1124,170 @@ namespace NiasDiagnostic
             string errWin32 = EventDetails.FormatErrorText("%%2147942402");
             Check("error text decode", err1053.StartsWith("0x0000041D (") && err1053.EndsWith(")") &&
                 errWin32.StartsWith("0x80070002 (") && errWin32.EndsWith(")"), err1053 + " / " + errWin32);
+        }
+
+        static void TestToolCatalog()
+        {
+            Dictionary<string, ToolDefinition> tools =
+                new Dictionary<string, ToolDefinition>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> groupTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> problems = new List<string>();
+            int total = 0;
+            foreach (ToolGroupDefinition group in ToolCatalog.Groups)
+            {
+                if (group == null || string.IsNullOrEmpty(group.Title))
+                {
+                    problems.Add("empty group title");
+                    continue;
+                }
+                if (!groupTitles.Add(group.Title)) problems.Add("duplicate group " + group.Title);
+                if (group.Tools == null || group.Tools.Length == 0)
+                {
+                    problems.Add("empty group " + group.Title);
+                    continue;
+                }
+                foreach (ToolDefinition tool in group.Tools)
+                {
+                    total++;
+                    if (tool == null)
+                    {
+                        problems.Add("null tool in " + group.Title);
+                        continue;
+                    }
+                    if (string.IsNullOrEmpty(tool.Label)) problems.Add("empty label in " + group.Title);
+                    else if (tools.ContainsKey(tool.Label)) problems.Add("duplicate label " + tool.Label);
+                    else tools[tool.Label] = tool;
+                    if (string.IsNullOrEmpty(tool.Description)) problems.Add("empty description " + tool.Label);
+                    if (string.IsNullOrEmpty(tool.Target)) problems.Add("empty target " + tool.Label);
+                    if (tool.Args == null) problems.Add("null args " + tool.Label);
+                    string target = tool.Target ?? "";
+                    bool external = target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                        target.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                        target.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase);
+                    if (external && !string.IsNullOrEmpty(tool.Args))
+                        problems.Add("external target has arguments " + tool.Label);
+                }
+            }
+            Check("catalog structure", problems.Count == 0 && total >= 110,
+                "total=" + total.ToString(CultureInfo.InvariantCulture) + "; " +
+                string.Join("; ", problems.ToArray()));
+            Check("catalog new groups", groupTitles.Contains("TROUBLESHOOTING & PERFORMANCE") &&
+                groupTitles.Contains("SYSTEM & SECURITY TOOLS") &&
+                groupTitles.Contains("ONE-CLICK CHECKS (READ-ONLY)"),
+                string.Join(", ", groupTitles.ToArray()));
+
+            List<string> missing = new List<string>();
+            RequireTool(tools, missing, "Performance Monitor", "perfmon.msc", "", false);
+            RequireTool(tools, missing, "Troubleshooters hub", "ms-settings:troubleshoot", "", false);
+            RequireTool(tools, missing, "Hardware and Devices troubleshooter", "msdt.exe", "/id DeviceDiagnostic", false);
+            RequireTool(tools, missing, "Power troubleshooter", "msdt.exe", "/id PowerDiagnostic", false);
+            RequireTool(tools, missing, "Windows Update troubleshooter", "msdt.exe", "/id WindowsUpdateDiagnostic", false);
+            RequireTool(tools, missing, "Program Compatibility troubleshooter", "msdt.exe", "/id PCWDiagnostic", false);
+            RequireTool(tools, missing, "Network Adapter troubleshooter", "msdt.exe", "/id NetworkDiagnosticsNetworkAdapter", false);
+            RequireTool(tools, missing, "Windows Features", "optionalfeatures.exe", "", false);
+            RequireTool(tools, missing, "Installed apps", "ms-settings:appsfeatures", "", false);
+            RequireTool(tools, missing, "TPM Management", "tpm.msc", "", false);
+            RequireTool(tools, missing, "BitLocker Drive Encryption", "control.exe", "/name Microsoft.BitLockerDriveEncryption", false);
+            RequireTool(tools, missing, "Windows Firewall", "wf.msc", "", false);
+            RequireTool(tools, missing, "Certificate Manager (Local Computer)", "certlm.msc", "", false);
+            RequireTool(tools, missing, "Local Users and Groups", "lusrmgr.msc", "", false);
+            RequireTool(tools, missing, "Shared Folders", "fsmgmt.msc", "", false);
+            RequireTool(tools, missing, "Print Management", "printmanagement.msc", "", false);
+            RequireTool(tools, missing, "Component Services", "comexp.msc", "", false);
+            RequireTool(tools, missing, "Group Policy Results", "cmd.exe",
+                "/k gpresult /h \"%USERPROFILE%\\Desktop\\gpresult.html\"", false);
+            RequireTool(tools, missing, "Windows Security", "ms-settings:windowsdefender", "", false);
+            RequireTool(tools, missing, "Steps Recorder", "psr.exe", "", false);
+            RequireTool(tools, missing, "Windows Performance Recorder", "cmd.exe", "/k wpr -help", false);
+            RequireTool(tools, missing, "Driver Verifier status", "cmd.exe", "/k verifier /query", true);
+            Check("catalog windows tools", missing.Count == 0, string.Join("; ", missing.ToArray()));
+
+            List<string> checkProblems = new List<string>();
+            RequireCheck(tools, checkProblems, "Recent critical/error events", false,
+                "Get-WinEvent -FilterHashtable @{LogName='System','Application'; Level=1,2");
+            RequireCheck(tools, checkProblems, "Failed automatic services", false,
+                "Win32_Service");
+            RequireCheck(tools, checkProblems, "Problem devices (PnPUtil)", false,
+                "pnputil /enum-devices /problem");
+            RequireCheck(tools, checkProblems, "Reliability history", false,
+                "Win32_ReliabilityRecords");
+            RequireCheck(tools, checkProblems, "Boot events", false,
+                "Microsoft-Windows-Kernel-Boot/Operational");
+            RequireCheck(tools, checkProblems, "Boot performance", true,
+                "Microsoft-Windows-Diagnostics-Performance/Operational");
+            RequireCheck(tools, checkProblems, "Windows Update failures", false,
+                "Microsoft-Windows-WindowsUpdateClient/Operational");
+            RequireCheck(tools, checkProblems, "Windows Update log", true,
+                "Get-WindowsUpdateLog");
+            RequireCheck(tools, checkProblems, "Top CPU processes", false,
+                "Sort-Object CPU -Descending");
+            RequireCheck(tools, checkProblems, "Top memory processes", false,
+                "Sort-Object WS -Descending");
+            RequireCheck(tools, checkProblems, "Network configuration", false,
+                "Get-NetIPConfiguration; Get-NetAdapter; Get-NetRoute; Get-DnsClientCache");
+            RequireCheck(tools, checkProblems, "Connectivity / DNS", false,
+                "Test-NetConnection 8.8.8.8 -InformationLevel Detailed; Resolve-DnsName microsoft.com");
+            RequireCheck(tools, checkProblems, "Active TCP connections", false,
+                "Get-NetTCPConnection");
+            RequireCheck(tools, checkProblems, "Wi-Fi report", true,
+                "netsh wlan show wlanreport");
+            RequireCheck(tools, checkProblems, "Defender status and threats", false,
+                "Get-MpComputerStatus");
+            RequireCheck(tools, checkProblems, "Defender status and threats", false,
+                "Get-MpThreatDetection");
+            RequireCheck(tools, checkProblems, "Security & boot integrity", true,
+                "Get-BitLockerVolume");
+            RequireCheck(tools, checkProblems, "Security & boot integrity", true,
+                "Get-Tpm");
+            RequireCheck(tools, checkProblems, "Security & boot integrity", true,
+                "Confirm-SecureBootUEFI");
+            RequireCheck(tools, checkProblems, "Security & boot integrity", true,
+                "Win32_DeviceGuard");
+            RequireCheck(tools, checkProblems, "Code Integrity events", false,
+                "Microsoft-Windows-CodeIntegrity/Operational");
+            RequireCheck(tools, checkProblems, "Time sync", false,
+                "w32tm /query /status");
+            RequireCheck(tools, checkProblems, "Startup items", false,
+                "Win32_StartupCommand");
+            RequireCheck(tools, checkProblems, "Storage / Ntfs events", true,
+                "Microsoft-Windows-Ntfs/Operational");
+            RequireCheck(tools, checkProblems, "Storage / Ntfs events", true,
+                "Microsoft-Windows-Storage-Storport/Operational");
+            Check("catalog one-click checks", checkProblems.Count == 0,
+                string.Join("; ", checkProblems.ToArray()));
+        }
+
+        static void RequireTool(Dictionary<string, ToolDefinition> tools, List<string> missing,
+            string label, string target, string args, bool admin)
+        {
+            ToolDefinition tool;
+            if (!tools.TryGetValue(label, out tool))
+            {
+                missing.Add("missing " + label);
+                return;
+            }
+            if (!string.Equals(tool.Target, target, StringComparison.OrdinalIgnoreCase))
+                missing.Add(label + " target=" + tool.Target);
+            if (!string.Equals(tool.Args ?? "", args ?? "", StringComparison.Ordinal))
+                missing.Add(label + " args=" + tool.Args);
+            if (tool.Admin != admin) missing.Add(label + " admin=" + tool.Admin);
+        }
+
+        static void RequireCheck(Dictionary<string, ToolDefinition> tools, List<string> problems,
+            string label, bool admin, string fragment)
+        {
+            ToolDefinition tool;
+            if (!tools.TryGetValue(label, out tool))
+            {
+                problems.Add("missing " + label);
+                return;
+            }
+            bool isCommand = string.Equals(tool.Target, "powershell.exe", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tool.Target, "cmd.exe", StringComparison.OrdinalIgnoreCase);
+            if (!isCommand) problems.Add(label + " target=" + tool.Target);
+            if (tool.Admin != admin) problems.Add(label + " admin=" + tool.Admin);
+            if ((tool.Args ?? "").IndexOf(fragment, StringComparison.OrdinalIgnoreCase) < 0)
+                problems.Add(label + " missing command fragment: " + fragment);
         }
 
         static string Esc(string value)

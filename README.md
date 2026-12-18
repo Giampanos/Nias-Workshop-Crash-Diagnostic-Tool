@@ -10,7 +10,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.21**. No installer, no telemetry, no network access.
+Version **1.4.22**. No installer, no telemetry, and no background network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -56,12 +56,14 @@ reviewer, approver), and privacy details.
    *Save Selected Events...* as XML, then open that file here.
 6. Open **PC Specifications** for local hardware details, **System & Tools** for
    one-click Windows utilities (Event Viewer, Resource Monitor, Services, Task
-   Manager, System Configuration, System Restore, DXDiag, DISM/chkdsk/SFC,
-   powercfg sleep and wake reports, driver lists, problem-device and drive-health
-   PowerShell checks, crash-dump folders, WER archive/queue, Startup folders,
-   and a Third-party Utilities column with optional links such as WhoCrashed,
-   MemTest86, CrystalDiskInfo, HWiNFO, GPU-Z, LatencyMon, DDU, OCCT, Prime95,
-   and FurMark), or **Report** to copy, save as text, or save as JSON.
+   Manager, Performance Monitor, Windows troubleshooters, System Configuration,
+   System Restore, DXDiag, DISM/chkdsk/SFC, powercfg sleep and wake reports,
+   driver lists, problem-device and drive-health checks, TPM/BitLocker/Firewall
+   and other system tools, crash-dump folders, WER archive/queue, Startup
+   folders, read-only PowerShell health checks, and a Third-party Utilities
+   section with optional links such as WhoCrashed, MemTest86, CrystalDiskInfo,
+   HWiNFO, GPU-Z, LatencyMon, DDU, OCCT, Prime95, and FurMark), or **Report** to
+   copy, save as text, or save as JSON.
 
 ## What it scans
 
@@ -88,6 +90,35 @@ Service Control Manager events (7000, 7001, 7026) name the failing service or
 driver and show its display name, type, start mode, and binary path, while
 Kernel-PnP driver-load failures (219) show the failed driver, device, and
 decoded status code. Unknown or removed entries are labelled as not found.
+
+## System & Tools
+
+The **System & Tools** page groups Windows diagnostics by what you need:
+
+- **Troubleshooting & performance:** Performance Monitor, the Windows
+  Troubleshooters hub (`ms-settings:troubleshoot`), individual troubleshooters
+  for hardware/devices, power, Windows Update, program compatibility, and
+  network adapters, Windows Features, Installed apps, Steps Recorder, Windows
+  Performance Recorder help, and Driver Verifier status (read-only, admin).
+- **System & security tools:** TPM Management, BitLocker Drive Encryption,
+  Windows Firewall, Certificate Manager (Local Computer), Local Users and
+  Groups, Shared Folders, Print Management, Component Services, Group Policy
+  Results, and Windows Security.
+- **One-click checks (read-only):** recent Critical/Error events from the
+  System and Application logs, failed automatic services, PnPUtil problem
+  devices, reliability history, Kernel-Boot events, boot performance events
+  (admin), Windows Update failures and the Windows Update log (admin), top CPU
+  and memory processes, network configuration, connectivity and DNS tests,
+  active TCP connections, Wi-Fi report (admin), Defender status and threats,
+  BitLocker/TPM/Secure Boot/VBS status (admin), Code Integrity events, time
+  sync status, startup items, and Ntfs/Storport operational events (admin).
+- **Crash dumps, repair, and third-party links:** existing dump/WER folders,
+  SFC/DISM/chkdsk repair commands, power reports, and optional tool links.
+
+Some legacy troubleshooters use `msdt.exe`; the Troubleshooters hub is the
+primary entry. Admin checks request elevation when launched. The network
+connectivity/DNS check sends a test ping and DNS lookup only when you click it.
+Nothing is uploaded or collected automatically.
 
 ## Event details
 
@@ -137,6 +168,8 @@ Every supported event is expanded with labelled fields instead of a raw message:
 
 - Everything runs locally and read-only.
 - No accounts, telemetry, analytics, or background services.
+- Network checks (Connectivity / DNS and Wi-Fi report) run only when you click
+  their buttons; external links open in your browser.
 - The report is written only when you copy or save it.
 - Tool shortcuts open Windows utilities, vendor documentation, or optional
   third-party utility pages in your browser.

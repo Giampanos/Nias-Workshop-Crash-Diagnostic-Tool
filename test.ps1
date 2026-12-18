@@ -30,6 +30,7 @@ $args = @(
     (Join-Path $root 'Guidance.cs'),
     (Join-Path $root 'DiagnosisText.cs'),
     (Join-Path $root 'ReportBuilder.cs'),
+    (Join-Path $root 'ToolCatalog.cs'),
     (Join-Path $root 'tests\ParserTests.cs')
 )
 
