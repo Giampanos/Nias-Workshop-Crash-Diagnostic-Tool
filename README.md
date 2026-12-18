@@ -27,9 +27,9 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 *System & Tools: built-in Windows utilities, read-only checks, and categorized diagnostics.*
 
-![About page showing version, author, license, signing status, privacy notes, and links](screenshots/about.png)
+![About page showing version, author, license, signing status, update options, and privacy notes](screenshots/about.png)
 
-*About: version and build details, author, license, signing status, privacy notes, and project links.*
+*About: version and build details, author, license, signing status, update options, privacy notes, and project links.*
 
 ## Highlights
 
