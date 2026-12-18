@@ -175,10 +175,20 @@ namespace NiasDiagnostic
                 group.Events.OrderByDescending(item => item.Time)
                     .Select(item => Guidance.FormatDate(item.Time, true)).ToArray());
             diagnosisDetails.Text = DiagnosisText.FormatEventDetails(e);
-            string driverName = EventLogImporter.FindField(e.Details, "Driver Name");
+            string driverName = EventLogImporter.FindField(e.Details, "Failed service/driver");
+            if (driverName.Length == 0)
+                driverName = EventLogImporter.FindField(e.Details, "Failed service");
+            if (driverName.Length == 0)
+                driverName = EventLogImporter.FindField(e.Details, "Failed driver");
+            if (driverName.Length == 0)
+                driverName = EventLogImporter.FindField(e.Details, "Affected service");
+            if (driverName.Length == 0)
+                driverName = EventLogImporter.FindField(e.Details, "Driver Name");
             if (driverName.Length == 0)
                 driverName = EventLogImporter.FindField(e.Details, "Driver");
-            string failureName = EventLogImporter.FindField(e.Details, "Failure Name");
+            string failureName = EventLogImporter.FindField(e.Details, "Failed dependency service");
+            if (failureName.Length == 0)
+                failureName = EventLogImporter.FindField(e.Details, "Failure Name");
             bool hasDriver = driverName.Length > 0;
             bool hasFailure = failureName.Length > 0;
             searchDriverButton.Tag = driverName;

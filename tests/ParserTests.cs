@@ -24,6 +24,7 @@ namespace NiasDiagnostic
             TestDiagnosisText();
             TestTimeRanges();
             TestEventDetailsAndImport();
+            TestServiceEnrichment();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -323,6 +324,94 @@ namespace NiasDiagnostic
             Check("detail field failure", EventLogImporter.FindField(fields, "Failure Name") ==
                 "\\Driver\\WUDFRd", EventLogImporter.FindField(fields, "Failure Name"));
             Check("detail field missing", EventLogImporter.FindField(fields, "Vendor") == "", "expected empty");
+        }
+
+        static void TestServiceEnrichment()
+        {
+            ServiceLookup.ServiceInfo udf = ServiceLookup.Find("WUDFRd");
+            Check("service lookup driver", udf.Found && udf.DisplayName.Length > 0 &&
+                udf.Type.Contains("driver") && udf.StartMode.Length > 0 &&
+                udf.ImagePath.IndexOf("WUDFRd.sys", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                udf.ImagePath.IndexOf("%SystemRoot%\\%SystemRoot%",
+                    StringComparison.OrdinalIgnoreCase) < 0,
+                ServiceLookup.Describe(udf));
+            ServiceLookup.ServiceInfo missing = ServiceLookup.Find("NiasWorkshopMissingService");
+            Check("service lookup missing", !missing.Found &&
+                ServiceLookup.Describe(missing).Contains("not found"),
+                ServiceLookup.Describe(missing));
+            ServiceLookup.ServiceInfo sample = new ServiceLookup.ServiceInfo {
+                Name = "demo", DisplayName = "Demo Driver", Type = "kernel driver",
+                StartMode = "system start", ImagePath = @"%SystemRoot%\System32\drivers\demo.sys",
+                Found = true
+            };
+            Check("service describe", ServiceLookup.Describe(sample) ==
+                "Demo Driver (kernel driver, system start, %SystemRoot%\\System32\\drivers\\demo.sys)",
+                ServiceLookup.Describe(sample));
+            string[] split = ServiceLookup.SplitNames("\r\ndam\r\nWUDFRd");
+            Check("service split names", split.Length == 2 && split[0] == "dam" && split[1] == "WUDFRd",
+                string.Join(",", split));
+            Check("service clean driver path", ServiceLookup.CleanName(@"\Driver\WUDFRd") == "WUDFRd",
+                ServiceLookup.CleanName(@"\Driver\WUDFRd"));
+
+            DiagnosticEvent scm = new DiagnosticEvent {
+                Id = 7026, Log = "System", Provider = "Service Control Manager", Level = "Information"
+            };
+            string xml = "<Event xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\">" +
+                "<System><Provider Name=\"Service Control Manager\"/><EventID>7026</EventID>" +
+                "<Level>4</Level><Channel>System</Channel></System><EventData>" +
+                "<Data Name=\"param1\">dam</Data></EventData></Event>";
+            string details = EventLogImporter.BuildDetails(scm, xml);
+            Check("scm 7026 details", details.Contains("Failed service/driver: dam") &&
+                details.Contains("Service/driver details:") &&
+                !details.Contains("param 1"), details);
+            Check("scm 7026 search field",
+                EventLogImporter.FindField(details, "Failed service/driver") == "dam", details);
+            scm.Data.Add("\r\ndam");
+            string positional = EventLogImporter.BuildDetails(scm, "");
+            Check("scm 7026 positional", positional.Contains("Failed service/driver: dam"),
+                positional);
+
+            DiagnosticEvent failed = new DiagnosticEvent {
+                Id = 7000, Log = "System", Provider = "Service Control Manager"
+            };
+            failed.Data.Add("NiasWorkshopMissingService");
+            failed.Data.Add("%%2147942402");
+            string serviceDetails = EventLogImporter.BuildDetails(failed, "");
+            Check("scm 7000 details", serviceDetails.Contains("Failed service: NiasWorkshopMissingService") &&
+                serviceDetails.Contains("Service details: not found") &&
+                serviceDetails.Contains("Error: 0x80070002"), serviceDetails);
+
+            DiagnosticEvent dependency = new DiagnosticEvent {
+                Id = 7001, Log = "System", Provider = "Service Control Manager"
+            };
+            dependency.Data.Add("AffectedSvc");
+            dependency.Data.Add("MissingDep");
+            dependency.Data.Add("The dependency service or group failed to start.");
+            string depDetails = EventLogImporter.BuildDetails(dependency, "");
+            Check("scm 7001 details", depDetails.Contains("Affected service: AffectedSvc") &&
+                depDetails.Contains("Failed dependency service: MissingDep") &&
+                depDetails.Contains("Error: The dependency service or group failed to start."),
+                depDetails);
+
+            DiagnosticEvent pnp = new DiagnosticEvent {
+                Id = 219, Log = "System", Provider = "Microsoft-Windows-Kernel-PnP", Level = "Warning"
+            };
+            string pnpXml = "<Event xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\">" +
+                "<System><Provider Name=\"Microsoft-Windows-Kernel-PnP\"/><EventID>219</EventID>" +
+                "<Level>3</Level><Channel>System</Channel></System><EventData>" +
+                "<Data Name=\"DriverNameLength\">51</Data>" +
+                "<Data Name=\"DriverName\">HID\\VID_B58E&amp;PID_9E84</Data>" +
+                "<Data Name=\"Status\">3221226341</Data>" +
+                "<Data Name=\"FailureNameLength\">14</Data>" +
+                "<Data Name=\"FailureName\">\\Driver\\WUDFRd</Data>" +
+                "<Data Name=\"Version\">0</Data></EventData></Event>";
+            string pnpDetails = EventLogImporter.BuildDetails(pnp, pnpXml);
+            Check("pnp 219 details", pnpDetails.Contains("Failed driver: WUDFRd") &&
+                pnpDetails.Contains("Driver details:") &&
+                pnpDetails.Contains("Device: HID\\VID_B58E&PID_9E84") &&
+                pnpDetails.Contains("Status: 0xC0000365 (STATUS_FAILED_DRIVER_ENTRY") &&
+                !pnpDetails.Contains("Driver Name Length") &&
+                !pnpDetails.Contains("Failure Name Length"), pnpDetails);
         }
 
         static void Put(byte[] target, int offset, byte[] value)

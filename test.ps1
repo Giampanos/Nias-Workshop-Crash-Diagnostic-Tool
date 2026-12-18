@@ -21,6 +21,7 @@ $args = @(
     '/reference:System.Drawing.dll',
     '/reference:System.Xml.dll',
     (Join-Path $root 'Models.cs'),
+    (Join-Path $root 'ServiceLookup.cs'),
     (Join-Path $root 'CrashParser.cs'),
     (Join-Path $root 'EventLogImporter.cs'),
     (Join-Path $root 'Scanner.cs'),

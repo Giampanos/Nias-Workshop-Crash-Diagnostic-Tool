@@ -238,6 +238,11 @@ namespace NiasDiagnostic
         {
             List<KeyValuePair<string, string>> fields = new List<KeyValuePair<string, string>>();
             CollectNamedFields(eventElement, fields);
+            if (item != null)
+            {
+                string serviceDetails = BuildServiceOrDriverDetails(item, fields);
+                if (serviceDetails != null) return serviceDetails;
+            }
             List<string> seen = new List<string>();
             StringBuilder sb = new StringBuilder();
             int count = 0;
@@ -276,6 +281,211 @@ namespace NiasDiagnostic
                 }
             }
             return sb.ToString().TrimEnd();
+        }
+
+        static string BuildServiceOrDriverDetails(DiagnosticEvent item,
+            List<KeyValuePair<string, string>> fields)
+        {
+            string provider = (item.Provider ?? "").ToLowerInvariant();
+            bool scm = provider.Contains("service control manager") || provider.Contains("scm");
+            if (scm && (item.Id == 7000 || item.Id == 7001 || item.Id == 7026))
+                return BuildScmDetails(item, fields);
+            if (item.Id == 219 && provider.Contains("kernel-pnp"))
+                return BuildPnpDriverDetails(item, fields);
+            return null;
+        }
+
+        static string BuildScmDetails(DiagnosticEvent item,
+            List<KeyValuePair<string, string>> fields)
+        {
+            StringBuilder sb = new StringBuilder();
+            if (item.Id == 7026)
+            {
+                string rawNames = FieldValue(fields, item, "param1", 0);
+                string[] names = ServiceLookup.SplitNames(rawNames);
+                if (names.Length == 0) return null;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    sb.AppendLine("Failed service/driver: " + names[i]);
+                    AppendServiceDetails(sb, "Service/driver", names[i]);
+                }
+                return sb.ToString().TrimEnd();
+            }
+            if (item.Id == 7000)
+            {
+                string service = ServiceLookup.CleanName(FieldValue(fields, item, "param1", 0));
+                string error = FieldValue(fields, item, "param2", 1);
+                if (service.Length == 0 && string.IsNullOrEmpty(error)) return null;
+                if (service.Length > 0)
+                {
+                    sb.AppendLine("Failed service: " + service);
+                    AppendServiceDetails(sb, "Service", service);
+                }
+                string errorText = FormatErrorText(error);
+                if (errorText.Length > 0) sb.AppendLine("Error: " + errorText);
+                return sb.ToString().TrimEnd();
+            }
+            string affected = ServiceLookup.CleanName(FieldValue(fields, item, "param1", 0));
+            string dependency = ServiceLookup.CleanName(FieldValue(fields, item, "param2", 1));
+            string dependencyError = FieldValue(fields, item, "param3", 2);
+            if (affected.Length == 0 && dependency.Length == 0 &&
+                string.IsNullOrEmpty(dependencyError)) return null;
+            if (affected.Length > 0)
+            {
+                sb.AppendLine("Affected service: " + affected);
+                AppendServiceDetails(sb, "Service", affected);
+            }
+            if (dependency.Length > 0)
+            {
+                sb.AppendLine("Failed dependency service: " + dependency);
+                AppendServiceDetails(sb, "Service", dependency);
+            }
+            string dependencyErrorText = FormatErrorText(dependencyError);
+            if (dependencyErrorText.Length > 0) sb.AppendLine("Error: " + dependencyErrorText);
+            return sb.ToString().TrimEnd();
+        }
+
+        static string BuildPnpDriverDetails(DiagnosticEvent item,
+            List<KeyValuePair<string, string>> fields)
+        {
+            string rawFailure = FieldValue(fields, item, "FailureName", -1);
+            string device = FieldValue(fields, item, "DriverName", -1);
+            string status = FieldValue(fields, item, "Status", -1);
+            if (rawFailure.Length == 0 && device.Length == 0 && status.Length == 0)
+                return null;
+            string driver = ServiceLookup.CleanName(rawFailure);
+            if (driver.Length == 0 && !string.IsNullOrEmpty(item.Message))
+            {
+                Match match = Regex.Match(item.Message, @"\\Driver\\([^\s]+)",
+                    RegexOptions.IgnoreCase);
+                if (match.Success) driver = ServiceLookup.CleanName(match.Groups[1].Value);
+            }
+            StringBuilder sb = new StringBuilder();
+            if (driver.Length > 0)
+            {
+                sb.AppendLine("Failed driver: " + driver);
+                AppendServiceDetails(sb, "Driver", driver);
+            }
+            if (!string.IsNullOrEmpty(device)) sb.AppendLine("Device: " + CleanValue(device));
+            string statusText = FormatStatus(status);
+            if (statusText.Length > 0) sb.AppendLine("Status: " + statusText);
+            return sb.ToString().TrimEnd();
+        }
+
+        static string FieldValue(List<KeyValuePair<string, string>> fields,
+            DiagnosticEvent item, string key, int fallbackIndex)
+        {
+            for (int i = 0; i < fields.Count; i++)
+            {
+                if (string.Equals(fields[i].Key, key, StringComparison.OrdinalIgnoreCase))
+                    return fields[i].Value ?? "";
+            }
+            if (item != null && item.Data != null && fallbackIndex >= 0 &&
+                fallbackIndex < item.Data.Count)
+                return item.Data[fallbackIndex] ?? "";
+            return "";
+        }
+
+        static void AppendServiceDetails(StringBuilder sb, string label, string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            ServiceLookup.ServiceInfo info = ServiceLookup.Find(name);
+            sb.AppendLine(label + " details: " + ServiceLookup.Describe(info));
+            if (info.Found && !string.IsNullOrEmpty(info.Description) &&
+                !string.Equals(info.Description, info.DisplayName, StringComparison.OrdinalIgnoreCase))
+                sb.AppendLine(label + " description: " + info.Description);
+        }
+
+        static string FormatStatus(string raw)
+        {
+            string text = CleanValue(raw);
+            if (text.Length == 0) return "";
+            uint value;
+            if (!TryParseStatusCode(text, out value)) return text;
+            if (value == 0) return text;
+            string code = "0x" + value.ToString("X8", CultureInfo.InvariantCulture);
+            string hint = StatusHint(value);
+            return hint.Length == 0 ? code : code + " (" + hint + ")";
+        }
+
+        static string StatusHint(uint value)
+        {
+            switch (value)
+            {
+                case 0xC0000365u:
+                    return "STATUS_FAILED_DRIVER_ENTRY \u2014 The driver was not loaded because it failed its initialization call.";
+                case 0xC0000428u:
+                    return "STATUS_INVALID_IMAGE_HASH \u2014 Windows cannot verify the digital signature for this file.";
+                case 0xC000000Fu:
+                    return "STATUS_NO_SUCH_FILE \u2014 A required file could not be found.";
+                case 0xC000000Eu:
+                    return "STATUS_NO_SUCH_DEVICE \u2014 A device which does not exist was specified.";
+                case 0xC0000034u:
+                    return "STATUS_OBJECT_NAME_NOT_FOUND \u2014 Object name not found.";
+                case 0xC000007Bu:
+                    return "STATUS_INVALID_IMAGE_FORMAT \u2014 The file is not a valid Windows image or is corrupt.";
+                case 0xC0000135u:
+                    return "STATUS_DLL_NOT_FOUND \u2014 A required DLL was not found.";
+                case 0xC0000142u:
+                    return "STATUS_DLL_INIT_FAILED \u2014 A dynamic link library initialization routine failed.";
+                case 0xC000026Cu:
+                    return "STATUS_DRIVER_UNABLE_TO_LOAD \u2014 The driver could not be loaded.";
+                case 0xC0000185u:
+                    return "STATUS_IO_DEVICE_ERROR \u2014 The I/O device reported an I/O error.";
+                default:
+                    return "";
+            }
+        }
+
+        static bool TryParseStatusCode(string text, out uint value)
+        {
+            value = 0;
+            if (string.IsNullOrEmpty(text)) return false;
+            text = text.Trim();
+            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return uint.TryParse(text.Substring(2), NumberStyles.HexNumber,
+                    CultureInfo.InvariantCulture, out value);
+            }
+            return uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+
+        static string FormatErrorText(string raw)
+        {
+            string text = CleanValue(raw);
+            if (text.Length == 0) return "";
+            if (text.StartsWith("%%"))
+            {
+                uint messageId;
+                if (uint.TryParse(text.Substring(2), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out messageId))
+                    return DecodeErrorCode(messageId);
+            }
+            uint direct;
+            if (TryParseStatusCode(text, out direct) && (direct & 0xFFFF0000u) == 0x80070000u)
+                return DecodeErrorCode(direct);
+            return text;
+        }
+
+        static string DecodeErrorCode(uint code)
+        {
+            string codeText = "0x" + code.ToString("X8", CultureInfo.InvariantCulture);
+            if ((code & 0xFFFF0000u) == 0x80070000u)
+            {
+                int win32 = (int)(code & 0xFFFFu);
+                if (win32 > 0)
+                {
+                    try
+                    {
+                        return codeText + " (" +
+                            new System.ComponentModel.Win32Exception(win32).Message + ")";
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            return codeText;
         }
 
         static void CollectNamedFields(XmlElement eventElement, List<KeyValuePair<string, string>> fields)
