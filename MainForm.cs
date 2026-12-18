@@ -38,6 +38,8 @@ namespace NiasDiagnostic
         readonly List<TextBox> diagnosisTexts = new List<TextBox>();
         readonly AppSettings settings;
         readonly bool elevated;
+        readonly bool skipUpdateCheck;
+        bool startupUpdateStarted;
         List<DiagnosticEvent> events = new List<DiagnosticEvent>();
         List<EventGroup> visibleGroups = new List<EventGroup>();
         EventGroup selectedGroup;
@@ -63,8 +65,13 @@ namespace NiasDiagnostic
         Panel specifications, specificationsCards;
         Label specificationsStatus;
 
-        public MainForm()
+        public MainForm() : this(false)
         {
+        }
+
+        public MainForm(bool skipUpdateCheck)
+        {
+            this.skipUpdateCheck = skipUpdateCheck;
             settings = AppSettings.Load();
             elevated = AdminHelper.IsElevated();
             Text = "Nias Workshop Diagnostic Tool";
@@ -118,6 +125,8 @@ namespace NiasDiagnostic
             {
                 StartScan();
                 LoadSpecifications();
+                if (settings.CheckForUpdates && !skipUpdateCheck)
+                    StartStartupUpdateCheck();
             };
         }
 

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace NiasDiagnostic
@@ -17,8 +18,8 @@ namespace NiasDiagnostic
             };
             UiTheme.EnableDarkTheme(page);
 
-            Assembly assembly = typeof(MainForm).Assembly;
-            Version assemblyVersion = assembly.GetName().Version ?? new Version(0, 0, 0, 0);
+            Version assemblyVersion = typeof(MainForm).Assembly.GetName().Version ??
+                new Version(0, 0, 0, 0);
             string version = assemblyVersion.ToString(3);
             string fileVersion = assemblyVersion.ToString(4);
             string signing = AboutInfo.FormatSigning(AboutSigningSubject());
@@ -94,6 +95,33 @@ namespace NiasDiagnostic
             addDetail("Platform", "Windows 10 or Windows 11  \u2022  .NET Framework 4.x");
             addDetail("Code signing", signing);
 
+            Panel updates = new Panel { BackColor = Surface, BorderStyle = BorderStyle.FixedSingle };
+            page.Controls.Add(updates);
+            Label updatesTitle = new Label {
+                Text = "UPDATES", AutoSize = true, ForeColor = Accent, BackColor = Surface,
+                Font = new Font("Segoe UI Semibold", 9F), UseMnemonic = false
+            };
+            updates.Controls.Add(updatesTitle);
+            Label updateStatus = new Label {
+                Text = "Updates are checked when the app starts. You can also check now or update automatically.",
+                AutoSize = false, ForeColor = Muted, BackColor = Surface,
+                Font = UiTheme.BodyFont, UseMnemonic = false
+            };
+            updates.Controls.Add(updateStatus);
+            CheckBox startupCheck = new CheckBox {
+                Text = "Check for updates when the app starts",
+                AutoSize = false, ForeColor = TextColor, BackColor = Surface,
+                Font = UiTheme.BodyFont, UseMnemonic = false,
+                Checked = settings.CheckForUpdates
+            };
+            updates.Controls.Add(startupCheck);
+            Button checkUpdatesButton = UiTheme.MakeButton("Check for updates", Card, TextColor);
+            Button downloadButton = UiTheme.MakeButton("Download latest version", Accent,
+                UiTheme.SelectedText);
+            downloadButton.Visible = false;
+            updates.Controls.Add(checkUpdatesButton);
+            updates.Controls.Add(downloadButton);
+
             Panel privacy = new Panel { BackColor = Surface, BorderStyle = BorderStyle.FixedSingle };
             page.Controls.Add(privacy);
             Label privacyTitle = new Label {
@@ -104,7 +132,10 @@ namespace NiasDiagnostic
             Label privacyText = new Label {
                 Text = "\u2022  Everything runs locally and read-only. No installer, telemetry, " +
                     "accounts, analytics, or background services.\r\n\r\n" +
-                    "\u2022  Network tests run only when clicked; external links open in your browser.\r\n\r\n" +
+                    "\u2022  When updates are enabled, the app asks GitHub for the latest release " +
+                    "number at startup. No scan data or personal information is sent (the request " +
+                    "includes the app version and your IP address, like any web request). Network " +
+                    "tests run only when clicked; external links open in your browser.\r\n\r\n" +
                     "\u2022  Repair, stress-test, and expert tools can change Windows files or settings. " +
                     "Use them with care and back up important data first.\r\n\r\n" +
                     "\u2022  Guidance is general and heuristic, not a guarantee.",
@@ -150,6 +181,58 @@ namespace NiasDiagnostic
             };
 
             Action layout = null;
+            string latestAvailable = "";
+            startupCheck.CheckedChanged += delegate {
+                settings.CheckForUpdates = startupCheck.Checked;
+                if (timeRange != null) settings.RangeIndex = timeRange.SelectedIndex;
+                settings.Save();
+                if (layout != null) layout();
+            };
+            checkUpdatesButton.Click += delegate {
+                if (!checkUpdatesButton.Enabled) return;
+                checkUpdatesButton.Enabled = false;
+                checkUpdatesButton.Text = "Checking...";
+                updateStatus.ForeColor = Muted;
+                updateStatus.Text = "Checking GitHub for the latest release...";
+                downloadButton.Visible = false;
+                latestAvailable = "";
+                if (layout != null) layout();
+                Task.Run(delegate {
+                    UpdateCheckResult result = UpdateChecker.Check(version);
+                    SafeInvoke(delegate {
+                        checkUpdatesButton.Enabled = true;
+                        checkUpdatesButton.Text = "Check for updates";
+                        if (!string.IsNullOrEmpty(result.Error))
+                        {
+                            updateStatus.ForeColor = Amber;
+                            updateStatus.Text = result.Error;
+                            downloadButton.Visible = false;
+                            latestAvailable = "";
+                        }
+                        else if (result.UpdateAvailable)
+                        {
+                            updateStatus.ForeColor = TextColor;
+                            updateStatus.Text = "Version " + result.LatestVersion +
+                                " is available. You have " + version +
+                                ". Click Download latest version to update automatically.";
+                            downloadButton.Visible = true;
+                            latestAvailable = result.LatestVersion;
+                        }
+                        else
+                        {
+                            updateStatus.ForeColor = Accent;
+                            updateStatus.Text = "You have the latest version (" + result.LatestVersion + ").";
+                            downloadButton.Visible = false;
+                            latestAvailable = "";
+                        }
+                        if (layout != null) layout();
+                    });
+                });
+            };
+            downloadButton.Click += delegate {
+                if (latestAvailable.Length == 0) return;
+                if (DownloadAndApplyUpdate(latestAvailable)) Close();
+            };
             copyButton.Click += delegate {
                 string clipboard = AboutInfo.BuildClipboardText(version, fileVersion, signing);
                 if (TrySetClipboard(clipboard))
@@ -210,6 +293,37 @@ namespace NiasDiagnostic
                 int detailsHeight = rowY - 8 + pad;
                 details.Height = detailsHeight;
                 y += detailsHeight + 12;
+
+                updates.Location = new Point(left, y);
+                updates.Width = cardWidth;
+                updatesTitle.Location = new Point(pad, pad - 2);
+                updateStatus.Location = new Point(pad, updatesTitle.Bottom + 10);
+                updateStatus.Width = inner;
+                updateStatus.Height = MeasureAboutText(updateStatus, inner);
+                startupCheck.Location = new Point(pad, updateStatus.Bottom + 8);
+                startupCheck.Width = Math.Max(200, inner);
+                startupCheck.Height = 22;
+                int updateButtonY = startupCheck.Bottom + 10;
+                int updateRowBottom = updateButtonY + 34;
+                int checkWidth = Math.Max(140,
+                    TextRenderer.MeasureText(checkUpdatesButton.Text, checkUpdatesButton.Font).Width + 26);
+                checkUpdatesButton.SetBounds(pad, updateButtonY, checkWidth, 34);
+                if (downloadButton.Visible)
+                {
+                    int downloadWidth = Math.Max(170,
+                        TextRenderer.MeasureText(downloadButton.Text, downloadButton.Font).Width + 26);
+                    int downloadX = pad + checkWidth + 8;
+                    if (downloadX + downloadWidth > pad + inner)
+                    {
+                        downloadX = pad;
+                        updateButtonY += 34 + 8;
+                        updateRowBottom = updateButtonY + 34;
+                    }
+                    downloadButton.SetBounds(downloadX, updateButtonY, downloadWidth, 34);
+                }
+                int updatesHeight = updateRowBottom + pad;
+                updates.Height = updatesHeight;
+                y += updatesHeight + 12;
 
                 privacy.Location = new Point(left, y);
                 privacy.Width = cardWidth;
@@ -315,6 +429,55 @@ namespace NiasDiagnostic
         void OpenAboutUrl(string url, string label)
         {
             LaunchTool(url, "", false, label);
+        }
+
+        void StartStartupUpdateCheck()
+        {
+            if (startupUpdateStarted) return;
+            startupUpdateStarted = true;
+            Task.Run(delegate {
+                UpdateCheckResult result = UpdateChecker.Check(UpdateInstaller.CurrentVersion());
+                if (!string.IsNullOrEmpty(result.Error) || !result.UpdateAvailable) return;
+                SafeInvoke(delegate { PromptStartupUpdate(result); });
+            });
+        }
+
+        void PromptStartupUpdate(UpdateCheckResult result)
+        {
+            if (IsDisposed || Disposing) return;
+            DialogResult answer = MessageBox.Show(this,
+                "A new version of Nias Workshop Diagnostic Tool is available.\r\n\r\n" +
+                "Latest version: " + result.LatestVersion + "\r\n" +
+                "Your version: " + result.CurrentVersion + "\r\n\r\n" +
+                "Do you want to download and install it now?\r\n" +
+                "The app will restart automatically. Choose No to keep using your current version.",
+                "Update available", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (answer != DialogResult.Yes) return;
+            if (DownloadAndApplyUpdate(result.LatestVersion)) Close();
+        }
+
+        bool DownloadAndApplyUpdate(string latestVersion)
+        {
+            using (UpdateProgressDialog dialog = new UpdateProgressDialog(latestVersion))
+            {
+                dialog.ShowDialog(this);
+                if (!dialog.Succeeded) return false;
+                try
+                {
+                    UpdateInstaller.ApplyUpdateAndRestart(dialog.DownloadedPath,
+                        Application.ExecutablePath);
+                    return true;
+                }
+                catch
+                {
+                    MessageBox.Show(this,
+                        "The update was downloaded, but the app could not restart to install it.\r\n\r\n" +
+                        "Download the latest version from the GitHub releases page.",
+                        "Nias Workshop Diagnostic Tool", MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return false;
+                }
+            }
         }
     }
 }

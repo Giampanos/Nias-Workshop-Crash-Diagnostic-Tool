@@ -12,7 +12,8 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.27**. No installer, no telemetry, and no background network access.
+Version **1.4.28**. No installer and no telemetry. When enabled, the app checks
+GitHub for updates at startup and downloads a new version only if you agree.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -43,8 +44,11 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
   graphics, network, and disk space.
 - **Tools launcher:** opens Windows utilities, runs read-only health checks, and
   links to portable and expert tools from one page.
-- **Local and portable:** single executable, no installer, no telemetry, no
-  background services, and no automatic uploads or network access.
+- **Local and portable:** single executable, no installer, no telemetry, and no
+  background services or automatic uploads.
+- **Built-in updates:** checks GitHub for a newer release at startup, asks
+  before downloading, and installs it automatically when you accept. The
+  startup check can be turned off in About.
 - **Shareable output:** copy or save the diagnosis as plain text or JSON, with
   CLI report generation for automation.
 
@@ -129,6 +133,17 @@ license, supported platform, detected code-signing status, privacy and safety
 notes, and buttons to open the GitHub repository, latest release, code-signing
 policy, and license. **Copy version info** copies the version and project
 details to the clipboard for support requests.
+
+The Updates card provides **Check for updates** (compares the installed version
+with the latest GitHub release), **Download latest version** (downloads,
+verifies, replaces the app, and restarts it), and a **Check for updates when the
+app starts** option.
+
+At startup, when updates are enabled, the app asks GitHub for the latest release
+number. If a newer version is available, a Yes/No prompt asks whether to
+download and install it. **Yes** downloads and verifies the release, closes the
+app, replaces the executable in place, and restarts it. **No** continues without
+changing anything. Network errors during the startup check are ignored.
 
 ## What it scans
 
@@ -259,9 +274,13 @@ Every supported event is expanded with labelled fields instead of a raw message:
 
 - Everything runs locally and read-only.
 - No accounts, telemetry, analytics, or background services.
-- Network checks (Connectivity / DNS and Wi-Fi report) run only when you click
+- When updates are enabled (default), the app asks GitHub for the latest release
+  number at startup. No scan data or personal information is sent; the request
+  includes the app version and your IP address, like any web request. An update
+  is downloaded only after you agree, over HTTPS from GitHub.
+- Network tests (Connectivity / DNS and Wi-Fi report) run only when you click
   their buttons; external links open in your browser.
-- The report is written only when you copy or save it.
+- The report is written only when you copy, save it, or use `--report`.
 - Tool shortcuts open Windows utilities, vendor documentation, or optional
   third-party utility pages in your browser.
 
@@ -271,8 +290,11 @@ Every supported event is expanded with labelled fields instead of a raw message:
 - Report text is UTF-8 with a BOM so Notepad and Excel read it correctly.
 - JSON reports are available from the Report page or `--json`.
 - The app opens as a large centered window covering about 80% of the screen
-  and stores the selected time range in
+  and stores the selected time range and the startup update-check preference in
   `%LOCALAPPDATA%\Nias Workshop Diagnostic Tool\settings.txt`.
+- Update downloads are staged in `%TEMP%\NiasWorkshopUpdate` and the downloaded
+  executable is verified (version and `CN=Nias Workshop` signature) before the
+  running app is replaced.
 - Unhandled errors are logged to
   `%LOCALAPPDATA%\Nias Workshop Diagnostic Tool\error.log`.
 
@@ -283,6 +305,7 @@ Every supported event is expanded with labelled fields instead of a raw message:
 "Nias Workshop Diagnostic Tool.exe" --report [path]          Scan and write a text report
 "Nias Workshop Diagnostic Tool.exe" --days 90 --report       Scan a wider time window
 "Nias Workshop Diagnostic Tool.exe" --json --report [path]   Write a JSON report
+"Nias Workshop Diagnostic Tool.exe" --no-update-check        Start without checking GitHub
 "Nias Workshop Diagnostic Tool.exe" --help                   Show usage
 ```
 
@@ -341,10 +364,14 @@ NetworkProbe.cs     Adapter link speed, IP, gateway, DNS, DHCP
 ProbeHelpers.cs     Shared WMI conversion and size/speed formatting
 ServiceLookup.cs    Resolves event service/driver names from the Services registry
 DumpProbe.cs        Dump discovery, matching, admin check
-Settings.cs         Selected time-range persistence
+Settings.cs         Time-range and update-check preferences
 ToolCatalog.cs      Typed System & Tools catalogue
+AboutInfo.cs        Product, author, license, and project link metadata
+UpdateChecker.cs    Release check and version comparison
+UpdateInstaller.cs  Download, verification, and self-update helper
 UiTheme.cs          Shared palette, fonts, buttons, and dark scrollbars
 MainForm.cs         Dark WinForms shell, navigation, and startup
+MainForm.About.cs   About page and update prompts
 MainForm.*.cs       Events, diagnosis, specifications, tools, report pages
 Program.cs          Entry point, CLI, exception logging
 tests\ParserTests.cs

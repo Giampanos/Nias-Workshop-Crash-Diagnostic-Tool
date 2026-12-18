@@ -8,6 +8,7 @@ namespace NiasDiagnostic
     public sealed class AppSettings
     {
         public int RangeIndex = TimeRanges.DefaultIndex;
+        public bool CheckForUpdates = true;
 
         static string FilePath
         {
@@ -39,6 +40,9 @@ namespace NiasDiagnostic
                     CultureInfo.InvariantCulture, out range) &&
                     range >= 0 && range < TimeRanges.All.Length)
                     settings.RangeIndex = range;
+                string check = Value(values, "checkForUpdates");
+                if (check.Length > 0)
+                    settings.CheckForUpdates = !check.Equals("false", StringComparison.OrdinalIgnoreCase);
             }
             catch
             {
@@ -54,7 +58,8 @@ namespace NiasDiagnostic
                 string folder = Path.GetDirectoryName(FilePath);
                 if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(FilePath,
-                    "range=" + RangeIndex.ToString(CultureInfo.InvariantCulture) + Environment.NewLine);
+                    "range=" + RangeIndex.ToString(CultureInfo.InvariantCulture) + Environment.NewLine +
+                    "checkForUpdates=" + (CheckForUpdates ? "true" : "false") + Environment.NewLine);
             }
             catch
             {

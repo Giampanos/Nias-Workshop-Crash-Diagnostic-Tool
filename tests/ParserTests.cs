@@ -34,6 +34,7 @@ namespace NiasDiagnostic
             TestGenericDetails();
             TestToolCatalog();
             TestAboutInfo();
+            TestUpdateChecker();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -1442,6 +1443,44 @@ namespace NiasDiagnostic
                 clipboard.Contains("Author: " + AboutInfo.Author) &&
                 clipboard.Contains("License: " + AboutInfo.LicenseName) &&
                 clipboard.Contains("Repository: " + AboutInfo.RepositoryUrl), clipboard);
+        }
+
+        static void TestUpdateChecker()
+        {
+            Check("update url", AboutInfo.LatestReleaseApiUrl ==
+                "https://api.github.com/repos/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest" &&
+                AboutInfo.LatestDownloadUrl == AboutInfo.RepositoryUrl +
+                    "/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe",
+                AboutInfo.LatestDownloadUrl);
+            Check("update parses tag",
+                UpdateChecker.ParseLatestTag("{\"tag_name\":\"v1.4.27\",\"name\":\"Release\"}") == "1.4.27",
+                UpdateChecker.ParseLatestTag("{\"tag_name\":\"v1.4.27\"}"));
+            Check("update compares versions",
+                UpdateChecker.IsNewer("v1.4.28", "1.4.27") &&
+                !UpdateChecker.IsNewer("1.4.27", "1.4.27") &&
+                !UpdateChecker.IsNewer("1.4.26", "1.4.27") &&
+                !UpdateChecker.IsNewer("1.4.27", "1.4.27.0") &&
+                UpdateChecker.IsNewer("1.4.27.1", "1.4.27") &&
+                UpdateChecker.CompareVersions("1.4.10", "1.4.9") > 0,
+                "version compare failed");
+            Check("update missing tag rejected", ThrowsFormat(delegate {
+                UpdateChecker.ParseLatestTag("{}");
+            }), "missing tag not rejected");
+            string downloadPath = UpdateInstaller.BuildDownloadPath("v1.2.3");
+            Check("update download path",
+                Path.GetFileName(downloadPath) == "NiasWorkshopDiagnosticTool-1.2.3.exe" &&
+                Path.GetDirectoryName(downloadPath).EndsWith("NiasWorkshopUpdate"),
+                downloadPath);
+            Check("update publisher check",
+                UpdateInstaller.IsTrustedPublisher("CN=Nias Workshop") &&
+                !UpdateInstaller.IsTrustedPublisher("CN=Someone Else") &&
+                !UpdateInstaller.IsTrustedPublisher(null), "publisher check failed");
+        }
+
+        static bool ThrowsFormat(Action action)
+        {
+            try { action(); return false; }
+            catch (FormatException) { return true; }
         }
 
         static void RequireTool(Dictionary<string, ToolDefinition> tools, List<string> missing,

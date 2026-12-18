@@ -16,9 +16,9 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nias Workshop")]
 [assembly: AssemblyProduct("Nias Workshop Diagnostic Tool")]
-[assembly: AssemblyVersion("1.4.27.0")]
-[assembly: AssemblyFileVersion("1.4.27.0")]
-[assembly: AssemblyInformationalVersion("1.4.27")]
+[assembly: AssemblyVersion("1.4.28.0")]
+[assembly: AssemblyFileVersion("1.4.28.0")]
+[assembly: AssemblyInformationalVersion("1.4.28")]
 
 namespace NiasDiagnostic
 {
@@ -35,7 +35,11 @@ namespace NiasDiagnostic
             bool reportMode = false;
             bool json = false;
             bool help = false;
+            bool applyUpdate = false;
+            bool skipUpdateCheck = false;
             int days = 30;
+            int applyPid = 0;
+            string applyTarget = null;
             string reportPath = null;
 
             if (args != null)
@@ -71,6 +75,21 @@ namespace NiasDiagnostic
                         json = true;
                         reportMode = true;
                     }
+                    else if (argument.Equals("--apply-update", StringComparison.OrdinalIgnoreCase))
+                    {
+                        applyUpdate = true;
+                        if (i + 2 < args.Length)
+                        {
+                            applyTarget = args[i + 1];
+                            int.TryParse(args[i + 2], NumberStyles.Integer,
+                                CultureInfo.InvariantCulture, out applyPid);
+                            i += 2;
+                        }
+                    }
+                    else if (argument.Equals("--no-update-check", StringComparison.OrdinalIgnoreCase))
+                    {
+                        skipUpdateCheck = true;
+                    }
                     else if (argument.Equals("--help", StringComparison.OrdinalIgnoreCase) ||
                         argument.Equals("/?", StringComparison.OrdinalIgnoreCase) ||
                         argument.Equals("-h", StringComparison.OrdinalIgnoreCase))
@@ -78,6 +97,20 @@ namespace NiasDiagnostic
                         help = true;
                     }
                 }
+            }
+
+            if (applyUpdate)
+            {
+                bool applied = UpdateInstaller.ApplyUpdate(applyTarget, applyPid);
+                if (!applied)
+                {
+                    MessageBox.Show("The update could not be installed automatically.\r\n\r\n" +
+                        "Download the latest version from the GitHub releases page and replace " +
+                        "this file manually.",
+                        "Nias Workshop Diagnostic Tool", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return 1;
+                }
+                return 0;
             }
 
             if (reportMode || help)
@@ -95,9 +128,10 @@ namespace NiasDiagnostic
 
             InstallExceptionLogging();
             EnsurePublisherTrust();
+            UpdateInstaller.CleanupOldDownloads();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            Application.Run(new MainForm(skipUpdateCheck));
             return 0;
         }
 
@@ -245,6 +279,7 @@ namespace NiasDiagnostic
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --report [path]     Scan and write a text report");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --days 90 --report  Scan a wider time window");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --json [--report path]  Write a JSON report");
+            Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --no-update-check   Start without checking GitHub");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --help              Show this help");
             Console.WriteLine();
             Console.WriteLine("If path is a folder (or omitted), the report goes to that folder (or");
