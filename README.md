@@ -1,6 +1,8 @@
 # Nias Workshop Diagnostic Tool
 
 [![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe)
+[![Latest release](https://img.shields.io/github/v/release/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool?style=for-the-badge&label=release)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
 [![build](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/actions/workflows/build.yml/badge.svg)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/actions/workflows/build.yml)
 
@@ -13,6 +15,53 @@ step-by-step fixes.
 Version **1.4.26**. No installer, no telemetry, and no background network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
+
+## Screenshots
+
+![System health page showing scanned events, incident categories, and the diagnosis pane](screenshots/system-health.png)
+
+*System health: scanned incidents, category filters, and a plain-language diagnosis pane.*
+
+![System & Tools page showing a two-column grid of Windows diagnostic cards](screenshots/system-tools.png)
+
+*System & Tools: built-in Windows utilities, read-only checks, and categorized diagnostics.*
+
+## Highlights
+
+- **Plain-language diagnosis:** every scanned incident explains what happened,
+  its likely cause, and step-by-step fixes.
+- **Real event decoding:** structured fields for bug checks, WHEA hardware
+  errors, storage events, application crashes, service/driver failures, and
+  more, even on localized Windows.
+- **Crash-dump headers:** reads `MEMORY.DMP` and minidumps to identify bug-check
+  codes without needing WinDbg.
+- **Full PC overview:** Windows build, CPU, memory modules, motherboard/BIOS,
+  graphics, network, and disk space.
+- **Tools launcher:** opens Windows utilities, runs read-only health checks, and
+  links to portable and expert tools from one page.
+- **Local and portable:** single executable, no installer, no telemetry, no
+  background services, and no automatic uploads or network access.
+- **Shareable output:** copy or save the diagnosis as plain text or JSON, with
+  CLI report generation for automation.
+
+## Contents
+
+- [Screenshots](#screenshots)
+- [Highlights](#highlights)
+- [Download](#download)
+- [Code signing policy](#code-signing-policy)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [What it scans](#what-it-scans)
+- [System & Tools](#system--tools)
+- [Event details](#event-details)
+- [Importing Event Viewer logs](#importing-event-viewer-logs)
+- [Privacy](#privacy)
+- [Reports and settings](#reports-and-settings)
+- [Command line](#command-line)
+- [Build](#build)
+- [Project layout](#project-layout)
+- [Limitations](#limitations)
 
 ## Download
 
