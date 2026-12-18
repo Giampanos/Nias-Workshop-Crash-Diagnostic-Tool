@@ -12,7 +12,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.26**. No installer, no telemetry, and no background network access.
+Version **1.4.27**. No installer, no telemetry, and no background network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -25,6 +25,10 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 ![System & Tools page showing a two-column grid of Windows diagnostic cards](screenshots/system-tools.png)
 
 *System & Tools: built-in Windows utilities, read-only checks, and categorized diagnostics.*
+
+![About page showing version, author, license, signing status, privacy notes, and links](screenshots/about.png)
+
+*About: version and build details, author, license, signing status, privacy notes, and project links.*
 
 ## Highlights
 
@@ -52,6 +56,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - [Code signing policy](#code-signing-policy)
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
+- [About page](#about-page)
 - [What it scans](#what-it-scans)
 - [System & Tools](#system--tools)
 - [Event details](#event-details)
@@ -112,7 +117,18 @@ reviewer, approver), and privacy details.
    folders, read-only PowerShell health checks, optional portable tools
    (Sysinternals, NirSoft, storage/network, CPU/GPU/RAM, vendor SSD and
    debugging utilities), and official Microsoft reference links, or **Report**
-   to copy, save as text, or save as JSON.
+   to copy, save as text, or save as JSON. Open **About** (under Report) for
+   the version, author, license, code-signing status, privacy notes, and
+   project links.
+
+## About page
+
+The **About** page is available from the sidebar, directly under **Report**. It
+shows the application version and build number, author and copyright, MIT
+license, supported platform, detected code-signing status, privacy and safety
+notes, and buttons to open the GitHub repository, latest release, code-signing
+policy, and license. **Copy version info** copies the version and project
+details to the clipboard for support requests.
 
 ## What it scans
 

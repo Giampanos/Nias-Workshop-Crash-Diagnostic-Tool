@@ -195,6 +195,7 @@ namespace NiasDiagnostic
             pages["system"] = BuildSpecificationsPage();
             pages["tools"] = BuildToolsPage();
             pages["report"] = BuildReportPage();
+            pages["about"] = BuildAboutPage();
             foreach (KeyValuePair<string, Panel> page in pages)
             {
                 page.Value.Dock = DockStyle.Fill;
@@ -254,6 +255,7 @@ namespace NiasDiagnostic
             AddNav(menu, "system", "\u25A6   PC Specifications");
             AddNav(menu, "tools", "\u2699   System & Tools");
             AddNav(menu, "report", "\u25A4   Report");
+            AddNav(menu, "about", "\u24D8   About");
             Label privacy = new Label {
                 Text = "\u25CF  PRIVATE BY DESIGN\r\n\r\nRead-only checks.\r\nYour data stays on this PC.",
                 Dock = DockStyle.Fill, BackColor = Surface, ForeColor = Accent,
@@ -348,6 +350,10 @@ namespace NiasDiagnostic
                 case "report":
                     pageTitle.Text = "Diagnostic report";
                     pageSubtitle.Text = "Review, copy, or save a readable summary of the latest scan.";
+                    break;
+                case "about":
+                    pageTitle.Text = "About";
+                    pageSubtitle.Text = "Application information, credits, and links.";
                     break;
                 default:
                     pageTitle.Text = "System health";

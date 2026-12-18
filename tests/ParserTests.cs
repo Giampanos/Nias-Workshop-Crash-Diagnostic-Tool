@@ -33,6 +33,7 @@ namespace NiasDiagnostic
             TestStorageDeviceDetails();
             TestGenericDetails();
             TestToolCatalog();
+            TestAboutInfo();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -1417,6 +1418,30 @@ namespace NiasDiagnostic
                 "https://learn.microsoft.com/en-us/sysinternals/resources/");
             Check("catalog portable and reference links", externalProblems.Count == 0,
                 string.Join("; ", externalProblems.ToArray()));
+        }
+
+        static void TestAboutInfo()
+        {
+            string version = AboutInfo.FormatVersion("1.2.3", "1.2.3.0");
+            Check("about version text", version == "Version 1.2.3 (build 1.2.3.0)", version);
+            Check("about author", AboutInfo.Author.Contains("Nias Workshop") &&
+                AboutInfo.Author.Contains("Giampanos"), AboutInfo.Author);
+            Check("about repository link",
+                AboutInfo.RepositoryUrl == "https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool" &&
+                AboutInfo.ReleasesUrl == AboutInfo.RepositoryUrl + "/releases/latest" &&
+                AboutInfo.SigningPolicyUrl == AboutInfo.RepositoryUrl + "/blob/main/CODE_SIGNING_POLICY.md" &&
+                AboutInfo.LicenseUrl == AboutInfo.RepositoryUrl + "/blob/main/LICENSE",
+                AboutInfo.RepositoryUrl);
+            Check("about signed text", AboutInfo.FormatSigning("CN=Nias Workshop").Contains("CN=Nias Workshop"),
+                AboutInfo.FormatSigning("CN=Nias Workshop"));
+            Check("about unsigned text", AboutInfo.FormatSigning(null).Contains("Unsigned build"),
+                AboutInfo.FormatSigning(null));
+            string clipboard = AboutInfo.BuildClipboardText("1.2.3", "1.2.3.0", "Signed with CN=Nias Workshop");
+            Check("about clipboard text", clipboard.Contains(AboutInfo.ProductName) &&
+                clipboard.Contains("Version: 1.2.3 (build 1.2.3.0)") &&
+                clipboard.Contains("Author: " + AboutInfo.Author) &&
+                clipboard.Contains("License: " + AboutInfo.LicenseName) &&
+                clipboard.Contains("Repository: " + AboutInfo.RepositoryUrl), clipboard);
         }
 
         static void RequireTool(Dictionary<string, ToolDefinition> tools, List<string> missing,
