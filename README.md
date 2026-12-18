@@ -10,7 +10,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.23**. No installer, no telemetry, and no background network access.
+Version **1.4.24**. No installer, no telemetry, and no background network access.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
 
@@ -95,23 +95,29 @@ decoded status code. Unknown or removed entries are labelled as not found.
 
 The **System & Tools** page groups Windows diagnostics by what you need:
 
-- **Troubleshooting & performance:** Performance Monitor, the Windows
-  Troubleshooters hub (`ms-settings:troubleshoot`), individual troubleshooters
-  for hardware/devices, power, Windows Update, program compatibility, and
-  network adapters, Windows Features, Installed apps, Steps Recorder, Windows
+- **Troubleshooting & performance:** the Windows Troubleshooters hub
+  (`ms-settings:troubleshoot`), individual troubleshooters for
+  hardware/devices, power, Windows Update, program compatibility, and network
+  adapters, Windows Features, Installed apps, Steps Recorder, Windows
   Performance Recorder help, and Driver Verifier status (read-only, admin).
 - **System & security tools:** TPM Management, BitLocker Drive Encryption,
   Windows Firewall, Certificate Manager (Local Computer), Local Users and
   Groups, Shared Folders, Print Management, Component Services, Group Policy
   Results, and Windows Security.
-- **One-click checks (read-only):** recent Critical/Error events from the
-  System and Application logs, failed automatic services, PnPUtil problem
-  devices, reliability history, Kernel-Boot events, boot performance events
-  (admin), Windows Update failures and the Windows Update log (admin), top CPU
-  and memory processes, network configuration, connectivity and DNS tests,
-  active TCP connections, Wi-Fi report (admin), Defender status and threats,
-  BitLocker/TPM/Secure Boot/VBS status (admin), Code Integrity events, time
-  sync status, startup items, and Ntfs/Storport operational events (admin).
+- **Network & connectivity:** network configuration, connectivity and DNS
+  tests, active TCP connections, and the Wi-Fi report (admin).
+- **Security & boot:** Defender status and threats, BitLocker/TPM/Secure
+  Boot/VBS status (admin), and Code Integrity events.
+- **Performance & logs:** Performance Monitor, recent Critical/Error events
+  from the System and Application logs, failed automatic services, PnPUtil
+  problem devices, reliability history, Kernel-Boot events, boot performance
+  events (admin), Windows Update failures and the Windows Update log (admin),
+  top CPU and memory processes, and Ntfs/Storport operational events (admin).
+- **One-click checks (read-only):** time sync status and startup items.
+- **Advanced / expert:** Driver Verifier enable and reset, WPR trace start and
+  stop, Winsock/TCP/IP network reset, chkdsk /f, Display Driver Uninstaller
+  (DDU), OCCT, Prime95, FurMark, Karhu RAM Test, HCI MemTest, and y-cruncher,
+  each with a warning about the risks.
 - **Portable programs and external links:** Sysinternals tools (Process
   Explorer, Process Monitor, Autoruns, TCPView, RAMMap, VMMap, Handle, ProcDump,
   DebugView, Sigcheck, Sysmon, LiveKD, and the full Suite); storage and network
@@ -126,8 +132,7 @@ The **System & Tools** page groups Windows diagnostics by what you need:
   Verifier, WPR/WPA, and Sysinternals documentation).
 - **Crash dumps, repair, and third-party links:** existing dump/WER folders,
   SFC/DISM/chkdsk repair commands, power reports, and optional tool links such
-  as WhoCrashed, MemTest86, CrystalDiskInfo, HWiNFO, GPU-Z, LatencyMon, DDU,
-  OCCT, Prime95, and FurMark.
+  as WhoCrashed, MemTest86, CrystalDiskInfo, HWiNFO, GPU-Z, and LatencyMon.
 
 Some legacy troubleshooters use `msdt.exe`; the Troubleshooters hub is the
 primary entry. Admin checks request elevation when launched. The network
