@@ -1,6 +1,6 @@
 # Nias Workshop Diagnostic Tool
 
-[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-EXE-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias.Workshop.Diagnostic.Tool.exe)
 [![Latest release](https://img.shields.io/github/v/release/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool?style=for-the-badge&label=release)](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/NiasWorkshop?locale.x=en_US&country.x=GR)
@@ -12,7 +12,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.28**. No installer and no telemetry. When enabled, the app checks
+Version **1.4.29**. No installer and no telemetry. When enabled, the app checks
 GitHub for updates at startup and downloads a new version only if you agree.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
@@ -74,11 +74,14 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 ## Download
 
-**[Download Nias-Workshop-Diagnostic-Tool.exe](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe)**
+**[Download Nias.Workshop.Diagnostic.Tool.exe](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest/download/Nias.Workshop.Diagnostic.Tool.exe)**
 
 The link always points to the executable attached to the latest GitHub release.
 The app is free and open source under the [MIT License](LICENSE); no installer
-and no account are needed.
+and no account are needed. Release assets use the dotted filename
+`Nias.Workshop.Diagnostic.Tool.exe`; the app still runs as Nias Workshop
+Diagnostic Tool. Recent releases also publish the previous hyphenated filename
+for older built-in updaters.
 
 ## Code signing policy
 
