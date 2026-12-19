@@ -13,7 +13,7 @@ Foundation** as the verified publisher.
 
 ## What gets signed
 
-- **Release executable:** `Nias-Workshop-Diagnostic-Tool.exe`, built from this
+- **Release executable:** `Nias.Workshop.Diagnostic.Tool.exe`, built from this
   repository's [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source)
   branch by the GitHub Actions workflow
   [`.github/workflows/build.yml`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/blob/source/.github/workflows/build.yml)

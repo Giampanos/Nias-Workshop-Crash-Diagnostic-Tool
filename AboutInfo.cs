@@ -13,7 +13,7 @@ namespace NiasDiagnostic
         public const string RepositoryUrl = "https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool";
         public const string ReleasesUrl = RepositoryUrl + "/releases/latest";
         public const string LatestReleaseApiUrl = "https://api.github.com/repos/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest";
-        public const string LatestDownloadUrl = RepositoryUrl + "/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe";
+        public const string LatestDownloadUrl = RepositoryUrl + "/releases/latest/download/Nias.Workshop.Diagnostic.Tool.exe";
         public const string SigningPolicyUrl = RepositoryUrl + "/blob/main/CODE_SIGNING_POLICY.md";
         public const string LicenseUrl = RepositoryUrl + "/blob/main/LICENSE";
 

@@ -1450,7 +1450,7 @@ namespace NiasDiagnostic
             Check("update url", AboutInfo.LatestReleaseApiUrl ==
                 "https://api.github.com/repos/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/latest" &&
                 AboutInfo.LatestDownloadUrl == AboutInfo.RepositoryUrl +
-                    "/releases/latest/download/Nias-Workshop-Diagnostic-Tool.exe",
+                    "/releases/latest/download/Nias.Workshop.Diagnostic.Tool.exe",
                 AboutInfo.LatestDownloadUrl);
             Check("update parses tag",
                 UpdateChecker.ParseLatestTag("{\"tag_name\":\"v1.4.27\",\"name\":\"Release\"}") == "1.4.27",
