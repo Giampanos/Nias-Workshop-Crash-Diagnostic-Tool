@@ -1466,6 +1466,14 @@ namespace NiasDiagnostic
             Check("update missing tag rejected", ThrowsFormat(delegate {
                 UpdateChecker.ParseLatestTag("{}");
             }), "missing tag not rejected");
+            Check("update redirect tag",
+                UpdateChecker.ParseTagFromLocation(
+                    "https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/tag/v1.4.30") == "1.4.30" &&
+                UpdateChecker.ParseTagFromLocation(
+                    "/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases/tag/v1.4.31?x=1") == "1.4.31" &&
+                UpdateChecker.ParseTagFromLocation(
+                    "https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/releases") == null,
+                "redirect tag parse failed");
             string downloadPath = UpdateInstaller.BuildDownloadPath("v1.2.3");
             Check("update download path",
                 Path.GetFileName(downloadPath) == "NiasWorkshopDiagnosticTool-1.2.3.exe" &&

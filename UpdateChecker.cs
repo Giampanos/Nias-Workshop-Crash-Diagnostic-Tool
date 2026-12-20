@@ -55,13 +55,51 @@ namespace NiasDiagnostic
                     result.Error = "No published release was found. Try again later.";
                 else
                     result.Error = "Could not check for updates. Check your internet connection and try again.";
-                return result;
             }
             catch (Exception)
             {
                 result.Error = "Could not check for updates. Try again later.";
-                return result;
             }
+
+            // The unauthenticated GitHub API is rate-limited per IP address.
+            // Fall back to the public /releases/latest redirect, which returns
+            // the latest tag in its Location header without using the API.
+            try
+            {
+                string redirectedTag = FetchLatestTagFromRedirect(result.CurrentVersion);
+                if (!string.IsNullOrEmpty(redirectedTag))
+                {
+                    result.LatestVersion = redirectedTag;
+                    result.Error = "";
+                    result.UpdateAvailable =
+                        CompareVersions(redirectedTag, result.CurrentVersion) > 0;
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        static string FetchLatestTagFromRedirect(string currentVersion)
+        {
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(AboutInfo.ReleasesUrl);
+            request.Method = "GET";
+            request.AllowAutoRedirect = false;
+            request.UserAgent = "NiasWorkshopDiagnosticTool/" + currentVersion;
+            request.Timeout = 10000;
+            request.ReadWriteTimeout = 10000;
+            using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+            {
+                int status = (int)response.StatusCode;
+                if (status < 300 || status > 399) return null;
+                return ParseTagFromLocation(response.Headers["Location"]);
+            }
+        }
+
+        public static string ParseTagFromLocation(string location)
+        {
+            Match match = Regex.Match(location ?? "", "/releases/tag/([^/?#\\s]+)");
+            if (!match.Success) return null;
+            return NormalizeVersion(Uri.UnescapeDataString(match.Groups[1].Value));
         }
 
         public static string ParseLatestTag(string json)
