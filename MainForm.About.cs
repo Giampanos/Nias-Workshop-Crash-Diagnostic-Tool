@@ -302,8 +302,8 @@ namespace NiasDiagnostic
                 updateStatus.Height = MeasureAboutText(updateStatus, inner);
                 startupCheck.Location = new Point(pad, updateStatus.Bottom + 8);
                 startupCheck.Width = Math.Max(200, inner);
-                startupCheck.Height = 22;
-                int updateButtonY = startupCheck.Bottom + 10;
+                startupCheck.Height = 28;
+                int updateButtonY = startupCheck.Bottom + 8;
                 int updateRowBottom = updateButtonY + 34;
                 int checkWidth = Math.Max(140,
                     TextRenderer.MeasureText(checkUpdatesButton.Text, checkUpdatesButton.Font).Width + 26);
