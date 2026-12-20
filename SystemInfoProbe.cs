@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace NiasDiagnostic
 {
-    // Builds the PC Specifications cards. Independent probes run in parallel so the
+    // Builds the PC Specs cards. Independent probes run in parallel so the
     // page fills in about as fast as the slowest WMI query instead of their sum.
     public static class SystemInfoProbe
     {
@@ -19,7 +19,7 @@ namespace NiasDiagnostic
             tasks["Processor"] = Task.Run(delegate { return DescribeProcessor(); });
             tasks["Memory"] = Task.Run(delegate { return SpecProbe.DescribeMemory(); });
             tasks["Motherboard & BIOS"] = Task.Run(delegate { return DescribeMotherboard(); });
-            tasks["Graphics"] = Task.Run(delegate { return SpecProbe.DescribeGraphics(); });
+            tasks["Graphics and Monitor"] = Task.Run(delegate { return SpecProbe.DescribeGraphics(); });
             tasks["Storage & free space"] = Task.Run(delegate { return StorageProbe.Describe(); });
             tasks["Network"] = Task.Run(delegate { return NetworkProbe.Describe(); });
 

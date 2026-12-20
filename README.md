@@ -12,7 +12,7 @@ System and Application event logs, inspects crash-dump headers, collects local P
 specifications, and writes a plain-language report with likely causes and
 step-by-step fixes.
 
-Version **1.4.31**. No installer and no telemetry. When enabled, the app checks
+Version **1.4.32**. No installer and no telemetry. When enabled, the app checks
 GitHub for updates at startup and downloads a new version only if you agree.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
@@ -41,7 +41,7 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 - **Crash-dump headers:** reads `MEMORY.DMP` and minidumps to identify bug-check
   codes without needing WinDbg.
 - **Full PC overview:** Windows build, CPU, memory modules, motherboard/BIOS,
-  graphics, network, and disk space.
+  graphics, connected monitors, network, and disk space.
 - **Tools launcher:** opens Windows utilities, runs read-only health checks, and
   links to portable and expert tools from one page.
 - **Local and portable:** single executable, no installer, no telemetry, and no
@@ -115,7 +115,7 @@ reviewer, approver), and privacy details.
 5. Use **Load log XML...** on the Events page to read an Event Viewer export
    (`.xml` or `.evtx`) instead of the live logs. In Event Viewer choose
    *Save Selected Events...* as XML, then open that file here.
-6. Open **PC Specifications** for local hardware details, **System & Tools** for
+6. Open **PC Specs** for local hardware details, **System & Tools** for
    one-click Windows utilities (Event Viewer, Resource Monitor, Services, Task
    Manager, Performance Monitor, Windows troubleshooters, System Configuration,
    System Restore, DXDiag, DISM/chkdsk/SFC, powercfg sleep and wake reports,
@@ -161,8 +161,9 @@ changing anything. Network errors during the startup check are ignored.
   blue-screen event within 30 minutes are merged instead of duplicated.
 - **PC specifications:** Windows build and uptime, processor clocks/socket,
   memory modules and slots, motherboard/BIOS, graphics VRAM/driver/resolution,
-  network link speed/IP/gateway/DNS, and physical disks with per-volume free
-  space. Virtual and network volumes are labelled separately.
+  connected monitors with model, size, resolution, refresh rate, and connection
+  type, network link speed/IP/gateway/DNS, and physical disks with per-volume
+  free space. Virtual and network volumes are labelled separately.
 
 Bug-check codes are parsed from event data where possible, so localized Windows
 messages do not break detection. Application crash reports are never treated as
@@ -361,7 +362,7 @@ Guidance.cs         Likely-cause and fix text for each category
 DiagnosisText.cs    Shared diagnosis details and clipboard text
 ReportBuilder.cs    Plain-text and JSON reports
 SystemInfoProbe.cs  Parallel Windows/processor/motherboard probes
-SpecProbe.cs        Memory and graphics details
+SpecProbe.cs        Memory, graphics, and monitor details
 StorageProbe.cs     Physical disks, volumes, free space, virtual volumes
 NetworkProbe.cs     Adapter link speed, IP, gateway, DNS, DHCP
 ProbeHelpers.cs     Shared WMI conversion and size/speed formatting

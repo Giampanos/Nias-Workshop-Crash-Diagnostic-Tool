@@ -62,7 +62,7 @@ namespace NiasDiagnostic
             sb.AppendLine("PC SPECIFICATIONS");
             sb.AppendLine(separator);
             if (systemInfo == null)
-                sb.AppendLine("Not loaded. Open PC Specifications to collect this information.");
+                sb.AppendLine("Not loaded. Open PC Specs to collect this information.");
             else
                 foreach (KeyValuePair<string, string> pair in systemInfo)
                 {

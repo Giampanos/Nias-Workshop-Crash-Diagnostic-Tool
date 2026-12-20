@@ -26,7 +26,7 @@ namespace NiasDiagnostic
         static readonly string[] Categories = Scanner.Categories;
         static readonly string[] SpecificationHeadings = {
             "Windows & computer", "Processor", "Memory", "Motherboard & BIOS",
-            "Graphics", "Network", "Storage & free space"
+            "Graphics and Monitor", "Network", "Storage & free space"
         };
 
         readonly Dictionary<string, Button> navButtons = new Dictionary<string, Button>();
@@ -261,7 +261,7 @@ namespace NiasDiagnostic
                 Font = UiTheme.SmallSemiboldFont
             });
             AddNav(menu, "events", "\u25C8   Crash & Restart");
-            AddNav(menu, "system", "\u25A6   PC Specifications");
+            AddNav(menu, "system", "\u25A6   PC Specs");
             AddNav(menu, "tools", "\u2699   System & Tools");
             AddNav(menu, "report", "\u25A4   Report");
             AddNav(menu, "about", "\u24D8   About");
@@ -349,8 +349,8 @@ namespace NiasDiagnostic
             switch (page)
             {
                 case "system":
-                    pageTitle.Text = "PC specifications";
-                    pageSubtitle.Text = "Windows, processor, memory, motherboard, graphics, network, and storage.";
+                    pageTitle.Text = "PC Specs";
+                    pageSubtitle.Text = "Windows, processor, memory, motherboard, graphics, monitors, network, and storage.";
                     break;
                 case "tools":
                     pageTitle.Text = "System & tools";

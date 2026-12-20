@@ -35,6 +35,7 @@ namespace NiasDiagnostic
             TestToolCatalog();
             TestAboutInfo();
             TestUpdateChecker();
+            TestSpecMonitors();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -1483,6 +1484,42 @@ namespace NiasDiagnostic
                 UpdateInstaller.IsTrustedPublisher("CN=Nias Workshop") &&
                 !UpdateInstaller.IsTrustedPublisher("CN=Someone Else") &&
                 !UpdateInstaller.IsTrustedPublisher(null), "publisher check failed");
+        }
+
+        static void TestSpecMonitors()
+        {
+            Check("monitor code parse",
+                SpecProbe.ParseMonitorCode(
+                    "MONITOR\\AUS3206\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0000") == "AUS3206" &&
+                SpecProbe.ParseMonitorCode(
+                    "DISPLAY\\GSM59C6\\5&2cf3062c&2&UID4352_0") == "GSM59C6" &&
+                SpecProbe.ParseMonitorCode("") == "" &&
+                SpecProbe.ParseMonitorCode("no-backslash") == "",
+                "monitor code parse failed");
+            Check("monitor edid text",
+                SpecProbe.DecodeEdidText(new ushort[] { (ushort)'X', (ushort)'G', (ushort)'3', (ushort)'2', 0, 0 }) == "XG32" &&
+                SpecProbe.DecodeEdidText(null) == "" &&
+                SpecProbe.DecodeEdidText("  Name  ") == "Name",
+                "edid text decode failed");
+            Check("monitor connection map",
+                SpecProbe.MapVideoOutput(5) == "HDMI" &&
+                SpecProbe.MapVideoOutput(10) == "DisplayPort" &&
+                SpecProbe.MapVideoOutput(0) == "VGA" &&
+                SpecProbe.MapVideoOutput(4) == "DVI" &&
+                SpecProbe.MapVideoOutput(-1) == "",
+                "connection map failed");
+            Check("monitor format",
+                SpecProbe.FormatMonitorLine("XG32UCDS", "AUS3206", "AUS",
+                    70, 39, 3840, 2160, 144, 10, true) ==
+                    "ASUS XG32UCDS \u00B7 31.5 in \u00B7 3840 x 2160 @ 144 Hz \u00B7 DisplayPort \u00B7 Primary" &&
+                SpecProbe.FormatMonitorLine("2D FHD LG TV", "GSM59C6", "GSM",
+                    51, 29, 1920, 1080, 60, 5, false) ==
+                    "2D FHD LG TV \u00B7 23.1 in \u00B7 1920 x 1080 @ 60 Hz \u00B7 HDMI" &&
+                SpecProbe.FormatMonitorLine("Generic PnP Monitor", "DELA1B5", "DEL",
+                    0, 0, 0, 0, 0, -1, false) == "Dell DELA1B5" &&
+                SpecProbe.FormatMonitorLine("Some Monitor", "XYZ1234", "XYZ",
+                    0, 0, 0, 0, 0, -1, false) == "Some Monitor",
+                "monitor format failed");
         }
 
         static bool ThrowsFormat(Action action)

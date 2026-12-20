@@ -3,14 +3,82 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 
 namespace NiasDiagnostic
 {
-    // Memory and graphics details for the PC Specifications page.
+    // Memory, graphics, and monitor details for the PC Specs page.
     public static class SpecProbe
     {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DisplayDevice
+        {
+            public int cb;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+            public int StateFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DevMode
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+            public short SpecVersion;
+            public short DriverVersion;
+            public short Size;
+            public short DriverExtra;
+            public int Fields;
+            public int PositionX;
+            public int PositionY;
+            public int DisplayOrientation;
+            public int DisplayFixedOutput;
+            public short Color;
+            public short Duplex;
+            public short YResolution;
+            public short TTOption;
+            public short Collate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+            public short LogPixels;
+            public int BitsPerPel;
+            public int PelsWidth;
+            public int PelsHeight;
+            public int DisplayFlags;
+            public int DisplayFrequency;
+            public int ICMMethod;
+            public int ICMIntent;
+            public int MediaType;
+            public int DitherType;
+            public int Reserved1;
+            public int Reserved2;
+            public int PanningWidth;
+            public int PanningHeight;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool EnumDisplayDevices(string device, uint deviceNumber,
+            ref DisplayDevice displayDevice, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool EnumDisplaySettings(string deviceName, int modeNumber, ref DevMode devMode);
+
+        sealed class MonitorRecord
+        {
+            public string HardwareCode = "";
+            public string Name = "";
+            public string ManufacturerCode = "";
+            public long WidthCm;
+            public long HeightCm;
+            public int Connection = -1;
+            public int Width;
+            public int Height;
+            public int RefreshRate;
+            public bool Primary;
+        }
+
         public static string DescribeMemory()
         {
             List<string> parts = new List<string>();
@@ -142,8 +210,312 @@ namespace NiasDiagnostic
             }
             catch { }
 
+            string monitors = DescribeMonitors();
+            if (!string.IsNullOrEmpty(monitors)) blocks.Add(monitors);
+
             if (blocks.Count == 0) return "Not reported";
             return string.Join(Environment.NewLine + Environment.NewLine, blocks.ToArray());
+        }
+
+        static string DescribeMonitors()
+        {
+            Dictionary<string, MonitorRecord> edid = ReadEdidMonitors();
+            List<MonitorRecord> monitors = ReadConnectedMonitors(edid);
+            if (monitors.Count == 0)
+                monitors = new List<MonitorRecord>(edid.Values);
+            if (monitors.Count == 0) return "";
+
+            StringBuilder sb = new StringBuilder();
+            sb.Append("Monitors (" + monitors.Count.ToString(CultureInfo.InvariantCulture) + ")");
+            foreach (MonitorRecord monitor in monitors)
+            {
+                sb.AppendLine();
+                sb.Append(FormatMonitor(monitor));
+            }
+            return sb.ToString();
+        }
+
+        static List<MonitorRecord> ReadConnectedMonitors(Dictionary<string, MonitorRecord> edid)
+        {
+            List<MonitorRecord> monitors = new List<MonitorRecord>();
+            try
+            {
+                DisplayDevice adapter = new DisplayDevice();
+                adapter.cb = Marshal.SizeOf(typeof(DisplayDevice));
+                for (uint i = 0; EnumDisplayDevices(null, i, ref adapter, 0); i++)
+                {
+                    adapter.cb = Marshal.SizeOf(typeof(DisplayDevice));
+                    if ((adapter.StateFlags & 1) == 0) continue;
+
+                    bool primary = (adapter.StateFlags & 4) != 0;
+                    int width = 0, height = 0, hz = 0;
+                    DevMode mode = new DevMode();
+                    mode.Size = (short)Marshal.SizeOf(typeof(DevMode));
+                    if (EnumDisplaySettings(adapter.DeviceName, -1, ref mode))
+                    {
+                        width = mode.PelsWidth;
+                        height = mode.PelsHeight;
+                        if (mode.DisplayFrequency > 1) hz = mode.DisplayFrequency;
+                    }
+
+                    bool added = false;
+                    DisplayDevice device = new DisplayDevice();
+                    device.cb = Marshal.SizeOf(typeof(DisplayDevice));
+                    for (uint j = 0; EnumDisplayDevices(adapter.DeviceName, j, ref device, 0); j++)
+                    {
+                        device.cb = Marshal.SizeOf(typeof(DisplayDevice));
+                        if ((device.StateFlags & 3) == 0) continue;
+
+                        MonitorRecord record = new MonitorRecord();
+                        record.HardwareCode = ParseMonitorCode(device.DeviceID);
+                        MonitorRecord edidRecord;
+                        if (record.HardwareCode.Length > 0 &&
+                            edid.TryGetValue(record.HardwareCode, out edidRecord))
+                        {
+                            record.Name = edidRecord.Name;
+                            record.ManufacturerCode = edidRecord.ManufacturerCode;
+                            record.WidthCm = edidRecord.WidthCm;
+                            record.HeightCm = edidRecord.HeightCm;
+                            record.Connection = edidRecord.Connection;
+                        }
+                        if (string.IsNullOrEmpty(record.Name))
+                            record.Name = WmiHelper.Text(device.DeviceString);
+                        record.Width = width;
+                        record.Height = height;
+                        record.RefreshRate = hz;
+                        record.Primary = primary;
+                        monitors.Add(record);
+                        added = true;
+                    }
+                    if (!added)
+                    {
+                        MonitorRecord record = new MonitorRecord();
+                        record.Name = WmiHelper.Text(adapter.DeviceString);
+                        record.Width = width;
+                        record.Height = height;
+                        record.RefreshRate = hz;
+                        record.Primary = primary;
+                        monitors.Add(record);
+                    }
+                }
+            }
+            catch { }
+            return monitors;
+        }
+
+        static Dictionary<string, MonitorRecord> ReadEdidMonitors()
+        {
+            Dictionary<string, MonitorRecord> result = new Dictionary<string, MonitorRecord>(
+                StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                    @"root\wmi",
+                    "SELECT InstanceName, UserFriendlyName, ManufacturerName FROM WmiMonitorID"))
+                using (ManagementObjectCollection items = searcher.Get())
+                {
+                    foreach (ManagementObject item in items)
+                    {
+                        string code = ParseMonitorCode(WmiHelper.Text(item["InstanceName"]));
+                        if (code.Length == 0) continue;
+                        MonitorRecord record;
+                        if (!result.TryGetValue(code, out record))
+                        {
+                            record = new MonitorRecord();
+                            record.HardwareCode = code;
+                            result[code] = record;
+                        }
+                        string name = DecodeEdidText(item["UserFriendlyName"]);
+                        if (name.Length > 0) record.Name = name;
+                        string maker = DecodeEdidText(item["ManufacturerName"]);
+                        if (maker.Length > 0) record.ManufacturerCode = maker;
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                    @"root\wmi",
+                    "SELECT InstanceName, MaxHorizontalImageSize, MaxVerticalImageSize " +
+                    "FROM WmiMonitorBasicDisplayParams"))
+                using (ManagementObjectCollection items = searcher.Get())
+                {
+                    foreach (ManagementObject item in items)
+                    {
+                        string code = ParseMonitorCode(WmiHelper.Text(item["InstanceName"]));
+                        MonitorRecord record;
+                        if (code.Length > 0 && result.TryGetValue(code, out record))
+                        {
+                            record.WidthCm = WmiHelper.ToLong(item["MaxHorizontalImageSize"]);
+                            record.HeightCm = WmiHelper.ToLong(item["MaxVerticalImageSize"]);
+                        }
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                    @"root\wmi",
+                    "SELECT InstanceName, VideoOutputTechnology FROM WmiMonitorConnectionParams"))
+                using (ManagementObjectCollection items = searcher.Get())
+                {
+                    foreach (ManagementObject item in items)
+                    {
+                        string code = ParseMonitorCode(WmiHelper.Text(item["InstanceName"]));
+                        MonitorRecord record;
+                        if (code.Length > 0 && result.TryGetValue(code, out record))
+                        {
+                            object value = item["VideoOutputTechnology"];
+                            if (value == null) continue;
+                            try
+                            {
+                                record.Connection = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        static string FormatMonitor(MonitorRecord monitor)
+        {
+            return FormatMonitorLine(monitor.Name, monitor.HardwareCode, monitor.ManufacturerCode,
+                monitor.WidthCm, monitor.HeightCm, monitor.Width, monitor.Height,
+                monitor.RefreshRate, monitor.Connection, monitor.Primary);
+        }
+
+        public static string FormatMonitorLine(string name, string hardwareCode, string manufacturerCode,
+            long widthCm, long heightCm, int width, int height, int refreshRate,
+            int connection, bool primary)
+        {
+            List<string> facts = new List<string>();
+            if (widthCm > 0 && heightCm > 0)
+            {
+                double diagonal = Math.Sqrt(
+                    widthCm * (double)widthCm + heightCm * (double)heightCm) / 2.54;
+                if (diagonal > 0)
+                    facts.Add(diagonal.ToString("0.#", CultureInfo.InvariantCulture) + " in");
+            }
+            if (width > 0 && height > 0)
+                facts.Add(width.ToString(CultureInfo.InvariantCulture) + " x " +
+                    height.ToString(CultureInfo.InvariantCulture) +
+                    (refreshRate > 0
+                        ? " @ " + refreshRate.ToString(CultureInfo.InvariantCulture) + " Hz"
+                        : ""));
+            string output = MapVideoOutput(connection);
+            if (output.Length > 0) facts.Add(output);
+            if (primary) facts.Add("Primary");
+
+            string title = FormatMonitorName(name, hardwareCode, manufacturerCode);
+            return facts.Count == 0 ? title : title + " \u00B7 " + string.Join(" \u00B7 ", facts.ToArray());
+        }
+
+        static string FormatMonitorName(string rawName, string hardwareCode, string manufacturerCode)
+        {
+            string name = (rawName ?? "").Trim();
+            string brand = MonitorBrand(hardwareCode);
+            if (brand.Length == 0) brand = MonitorBrand(manufacturerCode);
+            bool generic = name.Length == 0 ||
+                name.Equals("Generic PnP Monitor", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Generic Monitor", StringComparison.OrdinalIgnoreCase);
+            if (generic)
+            {
+                if (brand.Length > 0 && !string.IsNullOrEmpty(hardwareCode))
+                    return brand + " " + hardwareCode;
+                if (name.Length > 0) return name;
+                return string.IsNullOrEmpty(hardwareCode) ? "Monitor" : hardwareCode;
+            }
+            if (brand.Length > 0 &&
+                name.IndexOf(brand, StringComparison.OrdinalIgnoreCase) < 0)
+                return brand + " " + name;
+            return name;
+        }
+
+        public static string MonitorBrand(string code)
+        {
+            switch ((code ?? "").Trim().ToUpperInvariant())
+            {
+                case "AUS": return "ASUS";
+                case "GSM": return "LG";
+                case "DEL": return "Dell";
+                case "SAM": return "Samsung";
+                case "HWP": return "HP";
+                case "HPN": return "HP";
+                case "LEN": return "Lenovo";
+                case "ACR": return "Acer";
+                case "BNQ": return "BenQ";
+                case "AOC": return "AOC";
+                case "VSC": return "ViewSonic";
+                case "PHC": return "Philips";
+                case "IVM": return "Iiyama";
+                case "EIZ": return "EIZO";
+                case "NEC": return "NEC";
+                case "SNY": return "Sony";
+                case "PAN": return "Panasonic";
+                case "TCL": return "TCL";
+                case "XMI": return "Xiaomi";
+                case "HKC": return "HKC";
+                case "MSI": return "MSI";
+                case "GIG": return "Gigabyte";
+                case "GBT": return "Gigabyte";
+            }
+            return "";
+        }
+
+        public static string ParseMonitorCode(string deviceId)
+        {
+            if (string.IsNullOrEmpty(deviceId)) return "";
+            string[] parts = deviceId.Trim().Split('\\');
+            if (parts.Length < 2) return "";
+            string code = parts[1].Trim().ToUpperInvariant();
+            if (code.Length < 3 || code.Length > 12) return "";
+            return code;
+        }
+
+        public static string DecodeEdidText(object value)
+        {
+            if (value == null) return "";
+            string direct = value as string;
+            if (direct != null) return direct.Trim();
+            Array array = value as Array;
+            if (array == null) return "";
+            StringBuilder sb = new StringBuilder();
+            foreach (object part in array)
+            {
+                int code = (int)WmiHelper.ToLong(part);
+                if (code <= 0) continue;
+                sb.Append((char)code);
+            }
+            return sb.ToString().Trim();
+        }
+
+        public static string MapVideoOutput(int technology)
+        {
+            switch (technology)
+            {
+                case 0: return "VGA";
+                case 1: return "S-Video";
+                case 2: return "Composite";
+                case 3: return "Component";
+                case 4: return "DVI";
+                case 5: return "HDMI";
+                case 6: return "LVDS";
+                case 9: return "SDI";
+                case 10: return "DisplayPort";
+                case 11: return "DisplayPort";
+                case 12: return "UDI";
+                case 13: return "UDI";
+                case 14: return "SDTV";
+                case 15: return "Miracast";
+                case 16: return "Internal";
+                case unchecked((int)0x80000000): return "Internal";
+            }
+            return "";
         }
 
         static void ReadMemoryArray(out int slots, out long maxCapacityKb)

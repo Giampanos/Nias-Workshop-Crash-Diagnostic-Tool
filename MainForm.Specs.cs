@@ -26,7 +26,7 @@ namespace NiasDiagnostic
             };
             specifications.Controls.Add(title);
             Label subtitle = new Label {
-                Text = "Processor, memory, graphics, network, and storage are collected locally.",
+                Text = "Processor, memory, graphics, monitors, network, and storage are collected locally.",
                 AutoSize = true, MaximumSize = new Size(720, 0), UseMnemonic = false,
                 Location = new Point(5, 76),
                 ForeColor = Muted, BackColor = Bg
@@ -66,7 +66,7 @@ namespace NiasDiagnostic
                     AutoEllipsis = true, UseMnemonic = false, Tag = "value"
                 };
                 if (heading == "Storage & free space" || heading == "Memory" ||
-                    heading == "Graphics" || heading == "Network")
+                    heading == "Graphics and Monitor" || heading == "Network")
                     value.AutoEllipsis = false;
                 card.Controls.Add(value);
                 specificationValues[heading] = value;
