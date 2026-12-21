@@ -351,6 +351,14 @@ Regenerate the multi-size icon with:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\make-icon.ps1 -OutputPath .\app.ico
 ```
 
+### Releasing
+
+Release notes follow [`.github/RELEASE_NOTES_TEMPLATE.md`](.github/RELEASE_NOTES_TEMPLATE.md).
+Replace the placeholders, keep the SignPath Foundation wording in sync with
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md), and attach both
+`Nias.Workshop.Diagnostic.Tool.exe` and the legacy
+`Nias-Workshop-Diagnostic-Tool.exe` filename to the GitHub release.
+
 ## Project layout
 
 ```text
