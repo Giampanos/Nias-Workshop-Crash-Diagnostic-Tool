@@ -13,7 +13,7 @@ channels), reconstructs crash and restart incident timelines, inspects crash-dum
 headers, collects local PC specifications, and writes a plain-language report with
 likely causes, step-by-step fixes, and explicit coverage and method notes.
 
-Version **1.4.35**. No installer and no telemetry. When enabled, the app checks
+Version **1.4.36**. No installer and no telemetry. When enabled, the app checks
 GitHub for updates at startup and downloads a new version only if you agree.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
