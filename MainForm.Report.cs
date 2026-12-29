@@ -62,21 +62,39 @@ namespace NiasDiagnostic
             return "last " + range;
         }
 
+        string AppVersionText()
+        {
+            return typeof(MainForm).Assembly.GetName().Version.ToString(3);
+        }
+
+        ReportContext CurrentReportContext()
+        {
+            return new ReportContext {
+                Coverage = scanCoverage,
+                FilteredEvents = routineEvents,
+                Source = scanCoverage == null ? "" : (scanCoverage.Source ?? ""),
+                AppVersion = AppVersionText(),
+                BroadScan = broadScan
+            };
+        }
+
         string BuildReportText()
         {
-            return ReportBuilder.Build(events, systemInfo, ReportRange(), elevated, scanNote);
+            return ReportBuilder.Build(events, systemInfo, ReportRange(), elevated, scanNote, CurrentReportContext());
         }
 
         string BuildReportJson()
         {
-            return ReportBuilder.BuildJson(events, systemInfo, ReportRange(), elevated, scanNote);
+            return ReportBuilder.BuildJson(events, systemInfo, ReportRange(), elevated, scanNote, CurrentReportContext());
         }
 
         void RefreshReport()
         {
             if (reportPreview == null) return;
             reportPreview.Text = BuildReportText();
+            int incidentCount = incidentResult == null || incidentResult.Incidents == null ? 0 : incidentResult.Incidents.Count;
             reportStatus.Text = "Report preview updated \u00B7 " + events.Count + " event(s) \u00B7 " +
+                incidentCount + " incident(s) \u00B7 " + routineEvents.Count + " routine/filtered \u00B7 " +
                 DateTime.Now.ToString("MMM d, yyyy h:mm tt", CultureInfo.InvariantCulture);
         }
 

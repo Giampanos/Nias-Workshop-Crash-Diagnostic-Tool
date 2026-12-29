@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 
 namespace NiasDiagnostic
 {
     public sealed partial class MainForm
     {
+        int selectedOccurrenceIndex = -1;
+
         void BuildDiagnosisPane(Control parent)
         {
             TableLayoutPanel layout = new TableLayoutPanel {
@@ -33,10 +37,28 @@ namespace NiasDiagnostic
                 diagnosisContent.Width = Math.Max(280, parent.ClientSize.Width - 45);
                 LayoutDiagnosisText();
             };
+
             AddDiagnosisHeader("DIAGNOSIS");
             diagnosisTitle = AddDiagnosisText("Select an incident", 16F, TextColor);
+            occurrenceSelect = new ComboBox {
+                DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Card, ForeColor = TextColor,
+                FlatStyle = FlatStyle.Flat, Visible = false, Font = new Font("Segoe UI", 8.5F),
+                Margin = new Padding(0, 0, 0, 6), Width = DiagnosisTextWidth()
+            };
+            UiTheme.EnableDarkTheme(occurrenceSelect);
+            occurrenceSelect.SelectedIndexChanged += delegate {
+                if (!suppressOccurrenceChange) ShowOccurrence(occurrenceSelect.SelectedIndex, false);
+            };
+            diagnosisContent.Controls.Add(occurrenceSelect);
+
+            AddDiagnosisHeader("CRASH INCIDENT TIMELINE");
+            diagnosisTimeline = AddDiagnosisText(
+                "Select an event to see the reconstructed crash incident timeline, confidence basis and limits.", 8.6F, TextColor);
+            AddDiagnosisHeader("COVERAGE & ROUTINE FILTER");
+            diagnosisCoverage = AddDiagnosisText(
+                "Run diagnostics to see scan coverage, truncation, access issues and routine-filter accounting.", 8.4F, Muted);
             AddDiagnosisHeader("EVENT DETAILS  \u2022  LOG FIELDS");
-            diagnosisDetails = AddDiagnosisText("Select an event to see the log source and raw event fields.", 8.5F, Muted);
+            diagnosisDetails = AddDiagnosisText("Select an event to see the log source, provenance, system fields and raw event XML.", 8.5F, Muted);
             diagnosisSearchRow = new FlowLayoutPanel {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
                 FlowDirection = FlowDirection.LeftToRight, BackColor = Surface,
@@ -111,7 +133,7 @@ namespace NiasDiagnostic
         {
             Label header = new Label {
                 Text = text, AutoSize = true, ForeColor = Accent, BackColor = Surface,
-                Font = UiTheme.SmallSemiboldFont, Margin = new Padding(0, 12, 0, 5)
+                UseMnemonic = false, Font = UiTheme.SmallSemiboldFont, Margin = new Padding(0, 12, 0, 5)
             };
             diagnosisContent.Controls.Add(header);
         }
@@ -148,6 +170,11 @@ namespace NiasDiagnostic
                 box.Height = MeasureDiagnosisTextHeight(box, width);
             }
             if (diagnosisSearchRow != null) diagnosisSearchRow.MaximumSize = new Size(width, 0);
+            if (occurrenceSelect != null)
+            {
+                occurrenceSelect.Width = width;
+                occurrenceSelect.DropDownWidth = Math.Max(width, 580);
+            }
             if (diagnosisContent != null) diagnosisContent.PerformLayout();
         }
 
@@ -161,20 +188,99 @@ namespace NiasDiagnostic
             return Math.Max(20, measured.Height + 4);
         }
 
+        string OccurrenceItemText(int index)
+        {
+            if (index < 0 || index >= selectedOccurrences.Count) return "";
+            DiagnosticEvent item = selectedOccurrences[index];
+            DateTime local = EventFacts.LocalTime(item);
+            DateTime utc = EventFacts.UtcTime(item);
+            string text = "Occurrence " + (index + 1).ToString(CultureInfo.InvariantCulture) + " of " +
+                selectedOccurrences.Count.ToString(CultureInfo.InvariantCulture) + "  \u00B7  " +
+                (local == DateTime.MinValue ? "time unavailable" : Guidance.FormatDate(local, true));
+            if (utc != DateTime.MinValue)
+                text += "  \u00B7  " + utc.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " UTC";
+            if (item.RecordId > 0)
+                text += "  \u00B7  record " + item.RecordId.ToString(CultureInfo.InvariantCulture);
+            return text;
+        }
+
         void SelectGroup(EventGroup group)
         {
+            if (group == null) return;
             selectedGroup = group;
             UpdateIncidentSelection();
-            DiagnosticEvent e = group.Latest;
-            diagnosisTitle.Text = e.Title;
+            selectedOccurrences = group.Events.OrderByDescending(item => EventFacts.LocalTime(item))
+                .ThenByDescending(item => item.RecordId).ToList();
+            suppressOccurrenceChange = true;
+            occurrenceSelect.Items.Clear();
+            for (int i = 0; i < selectedOccurrences.Count; i++)
+                occurrenceSelect.Items.Add(OccurrenceItemText(i));
+            occurrenceSelect.Visible = selectedOccurrences.Count > 0;
+            if (selectedOccurrences.Count > 0) occurrenceSelect.SelectedIndex = 0;
+            suppressOccurrenceChange = false;
+            selectedOccurrenceIndex = -1;
+            if (selectedOccurrences.Count > 0) ShowOccurrence(0, false);
+            else ClearDiagnosis();
+            copyGuideButton.Enabled = selectedOccurrences.Count > 0;
+            LayoutDiagnosisText();
+            diagnosisScroll.AutoScrollPosition = new Point(0, 0);
+            Panel tile;
+            DiagnosticEvent latest = group.Latest;
+            if (latest != null && incidentTiles.TryGetValue(latest, out tile))
+                incidentList.ScrollControlIntoView(tile);
+        }
+
+        void ShowOccurrence(int index, bool resetScroll)
+        {
+            if (selectedGroup == null || index < 0 || index >= selectedOccurrences.Count) return;
+            DiagnosticEvent e = selectedOccurrences[index];
+            selectedOccurrenceIndex = index;
+            diagnosisTitle.Text = (e.IsRoutine ? "[Routine] " : "") + e.Title;
             string cause, fixes;
             Guidance.Explain(e, out cause, out fixes);
             diagnosisCause.Text = cause;
             diagnosisFixes.Text = fixes;
-            diagnosisDates.Text = string.Join(Environment.NewLine,
-                group.Events.OrderByDescending(item => item.Time)
-                    .Select(item => Guidance.FormatDate(item.Time, true)).ToArray());
+            diagnosisDates.Text = BuildWhenText(e);
             diagnosisDetails.Text = DiagnosisText.FormatEventDetails(e);
+            UpdateDriverButtons(e);
+            Incident incident = IncidentBuilder.FindForEvent(incidentResult, e);
+            diagnosisTimeline.Text = incident != null
+                ? IncidentBuilder.BuildPaneTimeline(incident, e)
+                : BuildNoIncidentText(e);
+            diagnosisCoverage.Text = BuildCoveragePaneText(e);
+            LayoutDiagnosisText();
+            if (resetScroll && diagnosisScroll != null) diagnosisScroll.AutoScrollPosition = new Point(0, 0);
+        }
+
+        string BuildWhenText(DiagnosticEvent e)
+        {
+            StringBuilder sb = new StringBuilder();
+            DateTime local = EventFacts.LocalTime(e);
+            DateTime utc = EventFacts.UtcTime(e);
+            sb.AppendLine("Selected occurrence: " + (local == DateTime.MinValue
+                ? "time unavailable"
+                : local.ToString("dddd, MMMM d, yyyy 'at' h:mm:ss tt", CultureInfo.InvariantCulture) + " local"));
+            sb.AppendLine("UTC: " + EventFacts.FormatUtc(utc) +
+                (e.RecordId > 0 ? "  \u00B7  Record ID " + e.RecordId.ToString(CultureInfo.InvariantCulture) : "") +
+                (string.IsNullOrEmpty(e.Source) ? "" : "  \u00B7  " + e.Source));
+            if (selectedOccurrences.Count > 1)
+            {
+                sb.AppendLine("All occurrences (" + selectedOccurrences.Count.ToString(CultureInfo.InvariantCulture) + "), newest first:");
+                for (int i = 0; i < selectedOccurrences.Count; i++)
+                {
+                    DiagnosticEvent item = selectedOccurrences[i];
+                    DateTime itemUtc = EventFacts.UtcTime(item);
+                    sb.AppendLine((i == selectedOccurrenceIndex ? "\u25B8 " : "  ") +
+                        Guidance.FormatDate(item.Time, true) +
+                        (itemUtc == DateTime.MinValue ? "" : "  (" + EventFacts.FormatUtc(itemUtc) + ")") +
+                        (item.RecordId > 0 ? "  [record " + item.RecordId.ToString(CultureInfo.InvariantCulture) + "]" : ""));
+                }
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        void UpdateDriverButtons(DiagnosticEvent e)
+        {
             string driverName = EventLogImporter.FindField(e.Details, "Failed service/driver");
             if (driverName.Length == 0)
                 driverName = EventLogImporter.FindField(e.Details, "Failed service");
@@ -196,12 +302,49 @@ namespace NiasDiagnostic
             searchFailureButton.Tag = failureName;
             searchFailureButton.Visible = hasFailure;
             diagnosisSearchRow.Visible = hasDriver || hasFailure;
-            LayoutDiagnosisText();
-            diagnosisScroll.AutoScrollPosition = new Point(0, 0);
-            copyGuideButton.Enabled = true;
-            Panel tile;
-            if (e != null && incidentTiles.TryGetValue(e, out tile))
-                incidentList.ScrollControlIntoView(tile);
+        }
+
+        string BuildNoIncidentText(DiagnosticEvent e)
+        {
+            StringBuilder sb = new StringBuilder();
+            if (e != null && e.IsRoutine)
+            {
+                sb.AppendLine("Routine / non-diagnostic event hidden by the routine filter: [" +
+                    (string.IsNullOrEmpty(e.RoutineReasonCode) ? "filtered" : e.RoutineReasonCode) + "]");
+                sb.AppendLine(string.IsNullOrEmpty(e.RoutineReason)
+                    ? "No reason text was recorded."
+                    : e.RoutineReason);
+                sb.AppendLine("This event is not used as crash evidence or in a reconstructed incident timeline. " +
+                    "Use Routine/filtered on the Events page to show or hide the hidden-event list.");
+                return sb.ToString().TrimEnd();
+            }
+            sb.Append("No reconstructed crash/restart incident includes this event. It is listed under Findings only.");
+            if (incidentResult != null && !string.IsNullOrEmpty(incidentResult.UnassignedStatement))
+                sb.Append("\r\n" + incidentResult.UnassignedStatement);
+            if (e == null || EventFacts.LocalTime(e) == DateTime.MinValue)
+                sb.Append("\r\nThis event has no usable timestamp and cannot be placed on a timeline.");
+            return sb.ToString();
+        }
+
+        string BuildCoveragePaneText(DiagnosticEvent e)
+        {
+            StringBuilder sb = new StringBuilder();
+            if (scanCoverage != null && !string.IsNullOrEmpty(scanCoverage.Source))
+                sb.AppendLine(scanCoverage.FormatSummary());
+            else
+                sb.AppendLine("Coverage: no scan or import has completed yet.");
+            if (routineEvents != null && routineEvents.Count > 0)
+                sb.AppendLine("Routine/filtered list: " + routineEvents.Count.ToString(CultureInfo.InvariantCulture) +
+                    " non-diagnostic event(s) are hidden from Findings; toggle Routine/filtered on the Events page to inspect them with reason codes.");
+            else
+                sb.AppendLine("Routine/filtered list: no routine/non-diagnostic events were hidden in this scan.");
+            if (e != null && e.IsRoutine)
+                sb.AppendLine("Selected event is filtered: [" +
+                    (string.IsNullOrEmpty(e.RoutineReasonCode) ? "filtered" : e.RoutineReasonCode) + "] " +
+                    (e.RoutineReason ?? ""));
+            if (incidentResult != null && !string.IsNullOrEmpty(incidentResult.NoAnchorStatement))
+                sb.AppendLine(incidentResult.NoAnchorStatement);
+            return sb.ToString().TrimEnd();
         }
 
         void UpdateIncidentSelection()
@@ -221,11 +364,24 @@ namespace NiasDiagnostic
         void ClearDiagnosis()
         {
             if (diagnosisTitle == null) return;
+            selectedOccurrences.Clear();
+            selectedOccurrenceIndex = -1;
+            if (occurrenceSelect != null)
+            {
+                suppressOccurrenceChange = true;
+                occurrenceSelect.Items.Clear();
+                occurrenceSelect.Visible = false;
+                suppressOccurrenceChange = false;
+            }
             diagnosisTitle.Text = "Select an incident";
+            if (diagnosisTimeline != null)
+                diagnosisTimeline.Text = "Select an event to see the reconstructed crash incident timeline, confidence basis and limits.";
+            if (diagnosisCoverage != null)
+                diagnosisCoverage.Text = BuildCoveragePaneText(null);
             diagnosisCause.Text = "Choose an incident to see its likely cause.";
             diagnosisFixes.Text = "Select an event to see practical next steps.";
             diagnosisDates.Text = "Select an event to see its date and time.";
-            diagnosisDetails.Text = "Select an event to see the log source and raw event fields.";
+            diagnosisDetails.Text = "Select an event to see the log source, provenance, system fields and raw event XML.";
             if (diagnosisSearchRow != null)
             {
                 searchDriverButton.Tag = "";
@@ -239,8 +395,12 @@ namespace NiasDiagnostic
         void CopyDiagnosis()
         {
             if (selectedGroup == null) return;
-            if (TrySetClipboard(DiagnosisText.BuildClipboard(selectedGroup)))
-                scanStatus.Text = "Diagnosis and event details copied.";
+            DiagnosticEvent e = selectedOccurrenceIndex >= 0 && selectedOccurrenceIndex < selectedOccurrences.Count
+                ? selectedOccurrences[selectedOccurrenceIndex]
+                : selectedGroup.Latest;
+            Incident incident = IncidentBuilder.FindForEvent(incidentResult, e);
+            if (TrySetClipboard(DiagnosisText.BuildClipboard(selectedGroup, e, incident, BuildCoveragePaneText(e))))
+                scanStatus.Text = "Diagnosis, incident timeline, coverage and event details copied.";
             else
                 scanStatus.Text = "The clipboard is busy. Try copying again.";
         }

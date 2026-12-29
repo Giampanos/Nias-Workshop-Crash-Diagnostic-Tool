@@ -61,11 +61,10 @@ namespace NiasDiagnostic
 
         public static Color SeverityColor(string level)
         {
-            if (level == null) return Accent;
-            if (level.IndexOf("critical", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                level.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0)
+            string severity = EventSeverity.Normalize(level);
+            if (severity == EventSeverity.Critical || severity == EventSeverity.Error)
                 return Danger;
-            if (level.IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (severity == EventSeverity.Warning)
                 return Amber;
             return Accent;
         }

@@ -142,7 +142,11 @@ namespace NiasDiagnostic
             item.Provider = "Crash dump";
             item.Id = 0;
             item.Level = dump.BugCheck != 0 ? "Error" : "Information";
+            item.Severity = EventSeverity.Normalize(item.Level);
             item.Time = dump.Modified == DateTime.MinValue ? DateTime.Now : dump.Modified;
+            item.TimeUtc = DateTime.SpecifyKind(item.Time.ToUniversalTime(), DateTimeKind.Utc);
+            item.Source = "Crash-dump folder probe (file modified time)";
+            item.Computer = Environment.MachineName;
             item.BugCheck = (int)dump.BugCheck;
             item.DumpPath = dump.Path;
             item.Category = "Blue Screens";
@@ -157,7 +161,11 @@ namespace NiasDiagnostic
             if (dump.Params.Length > 0)
                 message.Append(" \u00B7 Parameters " + string.Join(", ", dump.Params));
             item.Message = message.ToString();
-            for (int i = 0; i < dump.Params.Length; i++) item.Data.Add(dump.Params[i]);
+            for (int i = 0; i < dump.Params.Length; i++)
+            {
+                item.Data.Add(dump.Params[i]);
+                item.StructuredFields.Add(new StructuredField("Param" + (i + 1), dump.Params[i]));
+            }
             return item;
         }
 

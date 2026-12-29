@@ -15,29 +15,66 @@ namespace NiasDiagnostic
     public static class EventLogImporter
     {
         public const int MaxEvents = 8000;
+        public const int RawXmlLimit = 16384;
         static readonly Regex Whitespace = new Regex("\\s+", RegexOptions.Compiled);
+        static readonly Regex InlineWhitespace = new Regex("[ \\t\\f\\v]+", RegexOptions.Compiled);
 
         public static List<DiagnosticEvent> ReadFile(string path, out string note)
         {
+            return ReadFileDetailed(path, out note).Events;
+        }
+
+        // Imports an XML export or EVTX file and returns diagnostic events plus
+        // the filtered/routine events and structured coverage accounting.
+        public static EventScanResult ReadFileDetailed(string path, out string note)
+        {
+            EventScanResult result = new EventScanResult();
+            ScanCoverage coverage = result.Coverage;
+            coverage.StartedUtc = DateTime.UtcNow;
+            coverage.Source = "Imported file: " + (string.IsNullOrEmpty(path) ? "unknown" : Path.GetFileName(path));
+            coverage.Mode = "Imported event log";
             note = "";
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 note = "The selected event log file was not found.";
-                return new List<DiagnosticEvent>();
+                coverage.AddAccessIssue(note);
+                coverage.CompletedUtc = DateTime.UtcNow;
+                result.Note = note;
+                return result;
             }
-            List<DiagnosticEvent> result = new List<DiagnosticEvent>();
             string name = Path.GetFileName(path);
             try
             {
-                if (LooksLikeXml(path)) ReadXml(path, result, ref note);
-                else ReadEvtx(path, result, ref note);
+                if (LooksLikeXml(path))
+                {
+                    coverage.Mode = "Imported XML export";
+                    ReadXml(path, result, ref note);
+                }
+                else
+                {
+                    coverage.Mode = "Imported EVTX log";
+                    ReadEvtx(path, result, ref note);
+                }
             }
             catch (Exception ex)
             {
                 note = "Could not read " + name + ": " + ex.Message;
+                coverage.AddAccessIssue(note);
+                result.Note = note;
+                coverage.CompletedUtc = DateTime.UtcNow;
                 return result;
             }
-            return result.OrderByDescending(e => e.Time).ToList();
+            coverage.CompletedUtc = DateTime.UtcNow;
+            result.Events.Sort(delegate(DiagnosticEvent a, DiagnosticEvent b) {
+                int byTime = b.Time.CompareTo(a.Time);
+                if (byTime != 0) return byTime;
+                return b.RecordId.CompareTo(a.RecordId);
+            });
+            result.Filtered.Sort(delegate(DiagnosticEvent a, DiagnosticEvent b) {
+                return b.Time.CompareTo(a.Time);
+            });
+            result.Note = note;
+            return result;
         }
 
         static bool LooksLikeXml(string path)
@@ -54,8 +91,14 @@ namespace NiasDiagnostic
             return false;
         }
 
-        static void ReadXml(string path, List<DiagnosticEvent> result, ref string note)
+        static void ReadXml(string path, EventScanResult result, ref string note)
         {
+            ScanCoverage coverage = result.Coverage;
+            string name = Path.GetFileName(path);
+            ChannelCoverage channel = new ChannelCoverage {
+                Channel = name, Scope = "All <Event> entries in the XML export", Status = "Read"
+            };
+            coverage.Channels.Add(channel);
             XmlDocument document = new XmlDocument();
             document.XmlResolver = null;
             document.Load(path);
@@ -65,50 +108,116 @@ namespace NiasDiagnostic
             {
                 XmlElement element = node as XmlElement;
                 if (element == null || element.LocalName != "Event") continue;
+                if (seen >= MaxEvents)
+                {
+                    channel.Truncated = true;
+                    coverage.Truncated = true;
+                    coverage.AddNote("The XML export reached the " + MaxEvents +
+                        "-event import cap; the first " + MaxEvents + " events were checked.");
+                    break;
+                }
                 seen++;
-                if (seen > MaxEvents) break;
-                DiagnosticEvent item = new DiagnosticEvent();
-                if (!FillFromElement(item, element, fallbackLog)) continue;
-                item.Details = BuildDetails(item, element);
-                if (!Scanner.FinalizeEvent(item)) continue;
-                result.Add(item);
+                coverage.RawEventsExamined++;
+                channel.RawEvents++;
+                DiagnosticEvent item = new DiagnosticEvent { Source = coverage.Source };
+                if (!FillFromElement(item, element, fallbackLog, true)) continue;
+                try { item.Details = BuildDetails(item, element); }
+                catch { item.Details = ""; }
+                string reasonCode, reason;
+                if (!Scanner.FinalizeEvent(item, out reasonCode, out reason))
+                {
+                    result.Filtered.Add(item);
+                    coverage.CountFiltered(reasonCode, reason);
+                    channel.RoutineFiltered++;
+                }
+                else
+                {
+                    result.Events.Add(item);
+                    coverage.DiagnosticEventsKept++;
+                    channel.Kept++;
+                }
             }
-            string name = Path.GetFileName(path);
             if (seen == 0)
             {
                 note = "No <Event> entries were found in " + name + ".";
+                coverage.AddNote(note);
                 return;
             }
-            note = "Loaded " + result.Count.ToString(CultureInfo.InvariantCulture) +
+            note = "Loaded " + result.Events.Count.ToString(CultureInfo.InvariantCulture) +
                 " diagnostic event(s) from " + name +
-                (seen > MaxEvents ? " (first " + MaxEvents.ToString(CultureInfo.InvariantCulture) +
+                (result.Filtered.Count > 0 ? " (" + result.Filtered.Count.ToString(CultureInfo.InvariantCulture) +
+                    " routine/non-diagnostic event(s) filtered)" : "") +
+                (channel.Truncated ? " (first " + MaxEvents.ToString(CultureInfo.InvariantCulture) +
                     " events checked)" : "") + ".";
+            if (channel.RawEvents == 0) channel.Status = "Read";
+            else if (channel.Kept == 0 && channel.RoutineFiltered == 0) channel.Status = "No valid events";
         }
 
-        static void ReadEvtx(string path, List<DiagnosticEvent> result, ref string note)
+        static void ReadEvtx(string path, EventScanResult result, ref string note)
         {
+            ScanCoverage coverage = result.Coverage;
+            string name = Path.GetFileName(path);
+            ChannelCoverage channel = new ChannelCoverage {
+                Channel = name, Scope = "All events in the EVTX file", Status = "Read"
+            };
+            coverage.Channels.Add(channel);
             EventLogQuery query = new EventLogQuery(path, PathType.FilePath);
             int seen = 0;
             using (EventLogReader reader = new EventLogReader(query))
             {
                 EventRecord record;
-                while ((record = reader.ReadEvent()) != null && seen < MaxEvents)
+                while ((record = reader.ReadEvent()) != null)
                 {
                     using (record)
                     {
+                        if (seen >= MaxEvents)
+                        {
+                            channel.Truncated = true;
+                            coverage.Truncated = true;
+                            coverage.AddNote("The EVTX file reached the " + MaxEvents +
+                                "-event import cap; the first " + MaxEvents + " events were checked.");
+                            break;
+                        }
                         seen++;
-                        DiagnosticEvent item = Scanner.CreateFromRecord(record, null);
-                        if (!Scanner.FinalizeEvent(item)) continue;
-                        result.Add(item);
+                        coverage.RawEventsExamined++;
+                        channel.RawEvents++;
+                        DiagnosticEvent item = Scanner.CreateFromRecord(record, null, coverage.Source);
+                        string reasonCode, reason;
+                        if (!Scanner.FinalizeEvent(item, out reasonCode, out reason))
+                        {
+                            result.Filtered.Add(item);
+                            coverage.CountFiltered(reasonCode, reason);
+                            channel.RoutineFiltered++;
+                        }
+                        else
+                        {
+                            result.Events.Add(item);
+                            coverage.DiagnosticEventsKept++;
+                            channel.Kept++;
+                        }
                     }
                 }
             }
-            note = "Loaded " + result.Count.ToString(CultureInfo.InvariantCulture) +
-                " diagnostic event(s) from " + Path.GetFileName(path) + ".";
+            note = "Loaded " + result.Events.Count.ToString(CultureInfo.InvariantCulture) +
+                " diagnostic event(s) from " + name +
+                (result.Filtered.Count > 0 ? " (" + result.Filtered.Count.ToString(CultureInfo.InvariantCulture) +
+                    " routine/non-diagnostic event(s) filtered)" : "") +
+                (channel.Truncated ? " (first " + MaxEvents.ToString(CultureInfo.InvariantCulture) +
+                    " events checked)" : "") + ".";
         }
 
-        static bool FillFromElement(DiagnosticEvent item, XmlElement element, string fallbackLog)
+        public static bool FillFromElement(DiagnosticEvent item, XmlElement element, string fallbackLog)
         {
+            return FillFromElement(item, element, fallbackLog, true);
+        }
+
+        // Parses the complete <System> block plus EventData/UserData, RenderingInfo
+        // and bounded raw XML. When RenderingInfo is missing, allowProviderFormat
+        // tries local provider metadata before using the labelled fallback.
+        public static bool FillFromElement(DiagnosticEvent item, XmlElement element,
+            string fallbackLog, bool allowProviderFormat)
+        {
+            if (item == null || element == null) return false;
             XmlElement system = null, eventData = null, userData = null, rendering = null;
             foreach (XmlNode child in element.ChildNodes)
             {
@@ -120,62 +229,147 @@ namespace NiasDiagnostic
                 else if (el.LocalName == "RenderingInfo") rendering = el;
             }
             if (system == null) return false;
+
             string channel = "", provider = "", level = "";
+            int rawLevel = -1;
             int id = 0;
-            DateTime time = DateTime.MinValue;
+            bool idSeen = false;
             foreach (XmlNode child in system.ChildNodes)
             {
                 XmlElement el = child as XmlElement;
                 if (el == null) continue;
-                if (el.LocalName == "Provider")
+                string local = el.LocalName;
+                if (local == "Provider")
                 {
                     provider = el.GetAttribute("Name");
                 }
-                else if (el.LocalName == "EventID")
+                else if (local == "EventID")
                 {
+                    idSeen = true;
                     int.TryParse(el.InnerText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out id);
                 }
-                else if (el.LocalName == "Level")
+                else if (local == "Level")
                 {
-                    level = LevelName(el.InnerText);
+                    string raw = (el.InnerText ?? "").Trim();
+                    if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out rawLevel))
+                        level = LevelName(raw);
+                    else
+                        level = raw;
                 }
-                else if (el.LocalName == "TimeCreated")
+                else if (local == "TimeCreated")
                 {
-                    string stamp = el.GetAttribute("SystemTime");
-                    DateTime parsed;
-                    if (!string.IsNullOrEmpty(stamp) && DateTime.TryParse(stamp,
-                        CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out parsed))
-                        time = parsed.Kind == DateTimeKind.Utc ? parsed.ToLocalTime() : parsed;
+                    DateTime utc;
+                    if (TryParseSystemTime(el.GetAttribute("SystemTime"), out utc))
+                    {
+                        item.TimeUtc = utc;
+                        item.Time = utc.ToLocalTime();
+                    }
                 }
-                else if (el.LocalName == "Channel")
+                else if (local == "EventRecordID")
+                {
+                    long recordId;
+                    if (long.TryParse(el.InnerText.Trim(), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out recordId)) item.RecordId = recordId;
+                }
+                else if (local == "Execution")
+                {
+                    int pid, tid;
+                    if (int.TryParse(el.GetAttribute("ProcessID"), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out pid)) item.ProcessId = pid;
+                    if (int.TryParse(el.GetAttribute("ThreadID"), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out tid)) item.ThreadId = tid;
+                }
+                else if (local == "Channel")
                 {
                     channel = el.InnerText.Trim();
                 }
+                else if (local == "Computer")
+                {
+                    item.Computer = el.InnerText.Trim();
+                }
+                else if (local == "Security")
+                {
+                    item.UserSid = el.GetAttribute("UserID");
+                }
+                else if (local == "Keywords")
+                {
+                    item.Keywords = el.InnerText.Trim();
+                }
+                else if (local == "Task")
+                {
+                    item.Task = el.InnerText.Trim();
+                }
+                else if (local == "Opcode")
+                {
+                    item.Opcode = el.InnerText.Trim();
+                }
+                else if (local == "Version")
+                {
+                    item.Version = el.InnerText.Trim();
+                }
+                else if (local == "Correlation")
+                {
+                    item.ActivityId = el.GetAttribute("ActivityID");
+                }
             }
-            if (string.IsNullOrEmpty(provider) && id == 0) return false;
-            item.Log = string.IsNullOrEmpty(channel) ? fallbackLog : channel;
-            item.Provider = string.IsNullOrEmpty(provider) ? "Windows" : provider;
-            item.Id = id;
-            item.Level = string.IsNullOrEmpty(level) ? "Information" : level;
-            item.Time = time;
+            if (string.IsNullOrEmpty(provider) && id == 0 &&
+                string.IsNullOrEmpty(item.Provider) && item.Id == 0) return false;
+
+            if (!string.IsNullOrEmpty(channel))
+                item.Log = channel;
+            else if (string.IsNullOrEmpty(item.Log))
+                item.Log = fallbackLog ?? "";
+            if (!string.IsNullOrEmpty(provider))
+                item.Provider = provider;
+            else if (string.IsNullOrEmpty(item.Provider))
+                item.Provider = "Windows";
+            if (idSeen) item.Id = id;
+            if (!string.IsNullOrEmpty(level))
+                item.Level = level;
+            else if (string.IsNullOrEmpty(item.Level))
+                item.Level = "Information";
+            if (rawLevel >= 0)
+                item.Severity = EventSeverity.FromLevelNumber(rawLevel);
+            else
+                item.Severity = EventSeverity.Normalize(item.Level);
+
+            string outerXml = "";
+            try { outerXml = element.OuterXml ?? ""; } catch { outerXml = ""; }
+            string bounded = BoundRawXml(outerXml);
+            item.RawXml = bounded;
+            item.RawXmlTruncated = outerXml.Length > bounded.Length;
+
+            item.Data.Clear();
+            item.StructuredFields.Clear();
             if (eventData != null)
             {
+                int index = 0;
                 foreach (XmlNode dataNode in eventData.ChildNodes)
                 {
                     XmlElement data = dataNode as XmlElement;
                     if (data == null || data.LocalName != "Data") continue;
-                    item.Data.Add(data.InnerText ?? "");
+                    string value = data.InnerText ?? "";
+                    string name = data.GetAttribute("Name");
+                    item.Data.Add(value);
+                    if (string.IsNullOrEmpty(name))
+                        name = "Data[" + index.ToString(CultureInfo.InvariantCulture) + "]";
+                    item.StructuredFields.Add(new StructuredField(name, value));
+                    index++;
                 }
             }
-            if (userData != null && item.Data.Count == 0)
+            bool hasEventData = item.Data.Count > 0;
+            if (userData != null)
             {
                 foreach (XmlNode leafNode in userData.SelectNodes(".//*"))
                 {
                     XmlElement leaf = leafNode as XmlElement;
                     if (leaf == null || HasElementChild(leaf)) continue;
-                    item.Data.Add(leaf.InnerText ?? "");
+                    string value = leaf.InnerText ?? "";
+                    item.StructuredFields.Add(new StructuredField(leaf.LocalName, value));
+                    if (!hasEventData) item.Data.Add(value);
                 }
             }
+
             string message = "";
             if (rendering != null)
             {
@@ -187,10 +381,57 @@ namespace NiasDiagnostic
                     break;
                 }
             }
-            item.Message = string.IsNullOrEmpty(message)
-                ? Scanner.FallbackMessage(item)
-                : Whitespace.Replace(message, " ").Trim();
+            if (!string.IsNullOrEmpty(message))
+            {
+                item.Message = NormalizeMessageText(message);
+            }
+            else
+            {
+                string providerMessage = "";
+                if (allowProviderFormat &&
+                    ProviderMessageFormatter.TryFormat(item.Provider, item.Id, item.Data, out providerMessage))
+                    item.Message = NormalizeMessageText(providerMessage);
+                else if (item.Message == null)
+                    item.Message = "";
+            }
+            if (string.IsNullOrEmpty(item.Message))
+                item.Message = Scanner.FallbackMessage(item);
             return true;
+        }
+
+        static bool TryParseSystemTime(string stamp, out DateTime utc)
+        {
+            utc = DateTime.MinValue;
+            if (string.IsNullOrEmpty(stamp)) return false;
+            DateTime parsed;
+            if (!DateTime.TryParse(stamp, CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind, out parsed)) return false;
+            if (parsed.Kind == DateTimeKind.Unspecified)
+                utc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            else
+                utc = parsed.ToUniversalTime();
+            utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+            return true;
+        }
+
+        // Preserves line breaks while normalizing spaces/tabs and surrounding blank lines.
+        public static string NormalizeMessageText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+            string[] lines = normalized.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+                lines[i] = InlineWhitespace.Replace(lines[i], " ").Trim();
+            return string.Join("\n", lines).Trim('\n', ' ', '\t');
+        }
+
+        public static string BoundRawXml(string xml)
+        {
+            if (string.IsNullOrEmpty(xml)) return "";
+            if (xml.Length <= RawXmlLimit) return xml;
+            const string marker = "\n<!-- RawXml truncated -->";
+            int keep = Math.Max(0, RawXmlLimit - marker.Length);
+            return xml.Substring(0, keep) + marker;
         }
 
         static string LevelName(string text)
@@ -424,6 +665,5 @@ namespace NiasDiagnostic
             if (cleaned.Length > 320) cleaned = cleaned.Substring(0, 317) + "...";
             return cleaned;
         }
-
     }
 }

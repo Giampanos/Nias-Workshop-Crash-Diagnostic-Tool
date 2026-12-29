@@ -8,11 +8,12 @@
 
 A small, portable Windows diagnostics app that explains unexpected restarts, blue
 screens, application crashes, and hardware/storage warnings. It reads the Windows
-System and Application event logs, inspects crash-dump headers, collects local PC
-specifications, and writes a plain-language report with likely causes and
-step-by-step fixes.
+System and Application event logs (with an optional broad scan of additional
+channels), reconstructs crash and restart incident timelines, inspects crash-dump
+headers, collects local PC specifications, and writes a plain-language report with
+likely causes, step-by-step fixes, and explicit coverage and method notes.
 
-Version **1.4.34**. No installer and no telemetry. When enabled, the app checks
+Version **1.4.35**. No installer and no telemetry. When enabled, the app checks
 GitHub for updates at startup and downloads a new version only if you agree.
 
 Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Workshop-Crash-Diagnostic-Tool/tree/source) branch.
@@ -35,6 +36,24 @@ Source code is maintained on the [`source`](https://github.com/Giampanos/Nias-Wo
 
 - **Plain-language diagnosis:** every scanned incident explains what happened,
   its likely cause, and step-by-step fixes.
+- **Incident timelines:** anchors (bug check, Kernel-Power 41, EventLog 6008, and
+  application crashes) are merged and grouped into incidents with a
+  -30/+15-minute window, relation labels (`precursor`, `crash evidence`,
+  `aftermath`, `context`), the correlation method (correlation ID, same
+  signature, nearest time), recurrence counts, confidence with its reasons, and
+  listed limits/missing evidence.
+- **Evidence and coverage transparency:** events keep provenance, local and UTC
+  times, structured fields, and bounded raw XML; the routine filter hides
+  non-diagnostic events with reason codes that can be inspected in-app, and the
+  report states how many raw records were examined, kept, filtered, truncated,
+  or blocked by access issues.
+- **Payload-aware recurring signatures:** repeated events are grouped by
+  provider and event ID with volatile fields (record ID, timestamps) excluded, so
+  crashes from different applications or devices are not lumped together.
+- **Search and broad scan:** filter the Events page in-app by whole words or
+  substring, and switch on a broader scan of Critical/Error/Warning events and
+  optional diagnostic channels (`Setup`, Kernel-Boot, Kernel-PnP, StorPort and
+  NTFS operational logs).
 - **Real event decoding:** structured fields for bug checks, WHEA hardware
   errors, storage events, application crashes, service/driver failures, and
   more, even on localized Windows.
@@ -111,11 +130,19 @@ reviewer, approver), and privacy details.
    module, exception code, WHEA bus/device/vendor IDs, driver names, and so on)
    above the likely cause, recommended fixes, and timestamps. This text is
    selectable for copying, and driver fields have **Search driver name** /
-   **Search failure driver** shortcuts that open a web search.
-5. Use **Load log XML...** on the Events page to read an Event Viewer export
+   **Search failure driver** shortcuts that open a web search. For grouped
+   events, the **Occurrence** box switches between occurrences, and the
+   **Crash incident timeline** and **Coverage & routine filter** sections appear
+   above the details.
+5. Use the Events page tools row to filter the list: type in **Search**, choose
+   **Words** (every term as a whole word) or **Substring** (exact phrase), and
+   toggle **Broad scan** to include Critical/Error/Warning events from the
+   System/Application logs and optional diagnostic channels. **Routine/filtered**
+   lists the events hidden by the routine filter together with each reason.
+6. Use **Load log XML...** on the Events page to read an Event Viewer export
    (`.xml` or `.evtx`) instead of the live logs. In Event Viewer choose
    *Save Selected Events...* as XML, then open that file here.
-6. Open **PC Specs** for local hardware details, **System & Tools** for
+7. Open **PC Specs** for local hardware details, **System & Tools** for
    one-click Windows utilities (Event Viewer, Resource Monitor, Services, Task
    Manager, Performance Monitor, Windows troubleshooters, System Configuration,
    System Restore, DXDiag, DISM/chkdsk/SFC, powercfg sleep and wake reports,
@@ -156,6 +183,14 @@ changing anything. Network errors during the startup check are ignored.
   failure 161, and more.
 - **Application log:** Application Error 1000, Windows Error Reporting 1001,
   Application Hang 1002, and .NET Runtime 1026.
+- **Broad scan (optional):** in addition to the high-signal IDs above, reads all
+  Critical/Error/Warning events from System and Application, plus the optional
+  `Setup`, `Microsoft-Windows-Kernel-Boot/Operational`,
+  `Microsoft-Windows-Kernel-PnP/Configuration`,
+  `Microsoft-Windows-Storage-Storport/Operational`, and
+  `Microsoft-Windows-Ntfs/Operational` channels. Missing optional channels are
+  noted in the coverage table, and each query is capped at 2,500 events with
+  explicit truncation notices.
 - **Crash dumps:** `MEMORY.DMP` (`PAGE` header, 32/64-bit) and `*.dmp` minidumps
   (`MDMP`, BugCheckInformation stream). Dumps that already have a matching
   blue-screen event within 30 minutes are merged instead of duplicated.
@@ -174,6 +209,27 @@ Service Control Manager events (7000, 7001, 7026) name the failing service or
 driver and show its display name, type, start mode, and binary path, while
 Kernel-PnP driver-load failures (219) show the failed driver, device, and
 decoded status code. Unknown or removed entries are labelled as not found.
+
+### Routine filter, coverage and incident reconstruction
+
+- Events that are not diagnostic are filtered out but not discarded: healthy
+  NTFS volume checks at Information level, WHEA IDs 17/18/47 from non-WHEA
+  providers, ID 55 from non-NTFS providers, and SCM service IDs 7000/7001/7026
+  from other providers each receive a reason code (for example `ntfs-healthy`,
+  `non-whea-id`, `non-ntfs-id-55`, `non-scm-service-id`). Switch on
+  **Routine/filtered** on the Events page to see them with their reason.
+- Coverage accounting records raw event-log records examined, diagnostic events
+  kept, routine events filtered with per-code counts, crash-dump findings,
+  per-channel status, truncation, access/query issues, and notes.
+- Incidents are reconstructed around anchors (bug check/dump/Event 161,
+  Kernel-Power 41, EventLog 6008, and application crash events 1000/1001/1002/
+  1026). Anchors within one window merge; events from 30 minutes before the
+  earliest anchor to 15 minutes after the latest are assigned by correlation ID
+  first, then same event signature, then nearest time. Confidence levels come
+  with their reasons, and each incident lists its limits and missing evidence.
+- Events are grouped into payload-aware recurring signatures: provider + event
+  ID plus stable payload fields, excluding volatile fields such as record IDs
+  and timestamps. Repeated crashes from different applications stay separate.
 
 ## System & Tools
 
@@ -262,17 +318,27 @@ Every supported event is expanded with labelled fields instead of a raw message:
   duplicate field names are numbered, and raw binary/hex blobs are hidden while
   GUIDs and hash values are preserved. Status, error, bug-check, and exception
   codes are decoded consistently across providers.
+- **Provenance and raw evidence:** the diagnosis pane and clipboard copy include
+  the event source, local and UTC times, and a bounded copy of the raw event XML
+  (16 KB, marked when truncated). The incident timeline marks the selected
+  event, and the coverage section explains how scan results were filtered.
 
 ## Importing Event Viewer logs
 
 - **Load log XML...** accepts Event Viewer XML exports (*Save Selected Events*)
   and saved `.evtx` log files.
-- Events are read from their XML `EventData`/`UserData` fields, so the details
-  panel shows labelled values such as *App Name*, *Faulting Module*,
+- Events are read from their full XML `System` block (record ID, process/thread
+  IDs, security user ID, activity ID, keywords, task, opcode, version, channel,
+  computer, and UTC creation time) and `EventData`/`UserData` fields, so the
+  details panel shows labelled values such as *App Name*, *Faulting Module*,
   *Exception Code (Access violation / heap corruption / ...)*, *Vendor ID*,
   *Bus*, and *Device*, with zero placeholders hidden.
-- Imported events go through the same noise filtering, categories, grouping,
-  guidance, and report output as a live scan.
+- Activity/correlation IDs are preserved so cross-event correlation works for
+  imported logs, and each imported event keeps a bounded copy of its raw XML.
+- Imported events go through the same routine filter, coverage accounting,
+  categories, payload-aware grouping, incident reconstruction, guidance, and
+  report output as a live scan. The coverage table shows the file name, raw
+  record count, kept/filtered counts, and reason codes.
 
 ## Privacy
 
@@ -292,10 +358,18 @@ Every supported event is expanded with labelled fields instead of a raw message:
 
 - Reports default to `Documents\Nias Workshop Diagnostic Tool`.
 - Report text is UTF-8 with a BOM so Notepad and Excel read it correctly.
-- JSON reports are available from the Report page or `--json`.
+- Text reports include a header (app version, source, routine filter summary,
+  scan notes), **WHAT HAPPENED**, **SUMMARY**, **CRASH INCIDENT TIMELINES**
+  (confidence, basis, limits, next steps, relation-labelled timeline),
+  **RECURRING SIGNATURES (PAYLOAD-AWARE)**, **FINDINGS**, **PC SPECIFICATIONS**,
+  **COVERAGE & METHOD**, and **NOTES**.
+- JSON reports (Report page or `--json`) use `schemaVersion` 2 and add
+  `summary`, `incidents`, `signatures`, `coverage`, `generatedUtc`, `utcOffset`,
+  `appVersion`, and `source` while keeping the existing fields such as
+  `findings`, `specifications`, `counts`, `scanWindow`, and `scanNote`.
 - The app opens as a large centered window covering about 80% of the screen
-  and stores the selected time range and the startup update-check preference in
-  `%LOCALAPPDATA%\Nias Workshop Diagnostic Tool\settings.txt`.
+  and stores the selected time range, the startup update-check preference, and
+  the Broad scan toggle in `%LOCALAPPDATA%\Nias Workshop Diagnostic Tool\settings.txt`.
 - Update downloads are staged in `%TEMP%\NiasWorkshopUpdate` and the downloaded
   executable is verified (version and `CN=Nias Workshop` signature) before the
   running app is replaced.
@@ -308,6 +382,7 @@ Every supported event is expanded with labelled fields instead of a raw message:
 "Nias Workshop Diagnostic Tool.exe"                          Start the graphical app
 "Nias Workshop Diagnostic Tool.exe" --report [path]          Scan and write a text report
 "Nias Workshop Diagnostic Tool.exe" --days 90 --report       Scan a wider time window
+"Nias Workshop Diagnostic Tool.exe" --broad --report         Broad scan: levels + optional channels
 "Nias Workshop Diagnostic Tool.exe" --json --report [path]   Write a JSON report
 "Nias Workshop Diagnostic Tool.exe" --no-update-check        Start without checking GitHub
 "Nias Workshop Diagnostic Tool.exe" --help                   Show usage
@@ -362,13 +437,17 @@ Replace the placeholders, keep the SignPath Foundation wording in sync with
 ## Project layout
 
 ```text
-Models.cs           Event, group, and time-range data classes
-Scanner.cs          Event-log scanning, noise filtering, categories, grouping
-EventLogImporter.cs Event Viewer XML/.evtx import and labelled event fields
+Models.cs           Event, group, coverage, incident, and time-range data classes
+Scanner.cs          Event-log scanning, noise filter, categories, grouping, coverage
+EventRules.cs       Canonical severity, payload-aware signatures, routine filter rules
+EventSearch.cs      In-app whole-word / substring event search
+IncidentBuilder.cs  Crash/restart incident reconstruction, timelines, confidence
+EventLogImporter.cs Event Viewer XML/.evtx import, raw XML, labelled event fields
+ProviderMessageFormatter.cs  wevtapi message fallback for provider-rendered text
 CrashParser.cs      PAGE/MDMP dump-header parsing and numeric helpers
 Guidance.cs         Likely-cause and fix text for each category
 DiagnosisText.cs    Shared diagnosis details and clipboard text
-ReportBuilder.cs    Plain-text and JSON reports
+ReportBuilder.cs    Plain-text and JSON (schema v2) reports
 SystemInfoProbe.cs  Parallel Windows/processor/motherboard probes
 SpecProbe.cs        Memory, graphics, and monitor details
 StorageProbe.cs     Physical disks, volumes, free space, virtual volumes
@@ -407,7 +486,12 @@ CODE_SIGNING_POLICY.md  Code signing policy, roles, and privacy statement
   trusted release signing. Choose *More info > Run anyway*, or build the exe
   yourself.
 - The app reads the event logs Windows retained. Cleared logs or a short window
-  can miss an older crash.
+  can miss an older crash. Broad scan reads more channels and levels but can be
+  slower; per-query caps (2,500 events) and access issues are reported explicitly
+  in the coverage section when results may be incomplete.
+- Incident timelines show which events are near a crash in time and how they
+  correlate; proximity is correlation, not proof of causation. Confidence
+  levels are rule-based and list their reasons and limits.
 - Dump parsing reads headers only. Use WinDbg with `!analyze -v` for driver-level
   stack analysis; the System & Tools page links to Microsoft's guide.
 - Guidance is general and heuristic, not a guarantee. Repeated identical crashes

@@ -9,6 +9,7 @@ namespace NiasDiagnostic
     {
         public int RangeIndex = TimeRanges.DefaultIndex;
         public bool CheckForUpdates = true;
+        public bool BroadScan;
 
         static string FilePath
         {
@@ -43,6 +44,9 @@ namespace NiasDiagnostic
                 string check = Value(values, "checkForUpdates");
                 if (check.Length > 0)
                     settings.CheckForUpdates = !check.Equals("false", StringComparison.OrdinalIgnoreCase);
+                string broad = Value(values, "broadScan");
+                if (broad.Length > 0)
+                    settings.BroadScan = broad.Equals("true", StringComparison.OrdinalIgnoreCase);
             }
             catch
             {
@@ -59,7 +63,8 @@ namespace NiasDiagnostic
                 if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
                 File.WriteAllText(FilePath,
                     "range=" + RangeIndex.ToString(CultureInfo.InvariantCulture) + Environment.NewLine +
-                    "checkForUpdates=" + (CheckForUpdates ? "true" : "false") + Environment.NewLine);
+                    "checkForUpdates=" + (CheckForUpdates ? "true" : "false") + Environment.NewLine +
+                    "broadScan=" + (BroadScan ? "true" : "false") + Environment.NewLine);
             }
             catch
             {

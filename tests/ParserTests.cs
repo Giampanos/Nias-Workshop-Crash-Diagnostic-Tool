@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Web.Script.Serialization;
 
 namespace NiasDiagnostic
 {
@@ -36,6 +37,12 @@ namespace NiasDiagnostic
             TestAboutInfo();
             TestUpdateChecker();
             TestSpecMonitors();
+            TestEvidenceFoundation();
+            TestEvidenceXmlImport();
+            TestIncidentBuilder();
+            TestReportUpgrade();
+            TestEventSearch();
+            TestDiagnosisUpgrade();
             Console.WriteLine();
             Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
             return failures;
@@ -1577,6 +1584,777 @@ namespace NiasDiagnostic
             if (tool.Admin) problems.Add(label + " admin=true");
             if (!tool.Target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 problems.Add(label + " is not https");
+        }
+
+        static DiagnosticEvent NewTestEvent(int id, string log, string provider, string level,
+            DateTime localTime, string message)
+        {
+            DiagnosticEvent item = new DiagnosticEvent {
+                Id = id, Log = log, Provider = provider, Level = level, Message = message,
+                Time = localTime,
+                TimeUtc = DateTime.SpecifyKind(localTime.ToUniversalTime(), DateTimeKind.Utc),
+                Severity = EventSeverity.Normalize(level)
+            };
+            item.Category = Scanner.Category(item);
+            item.Title = Scanner.Title(item);
+            return item;
+        }
+
+        static Dictionary<string, object> JsonObject(object value)
+        {
+            return value as Dictionary<string, object>;
+        }
+
+        static object[] JsonArray(object value)
+        {
+            object[] array = value as object[];
+            if (array != null) return array;
+            System.Collections.ArrayList list = value as System.Collections.ArrayList;
+            if (list != null) return list.ToArray();
+            return new object[0];
+        }
+
+        static object JsonField(Dictionary<string, object> obj, string key)
+        {
+            if (obj == null || !obj.ContainsKey(key)) return null;
+            return obj[key];
+        }
+
+        static string JsonText(Dictionary<string, object> obj, string key)
+        {
+            object value = JsonField(obj, key);
+            if (value == null) return "";
+            return Convert.ToString(value, CultureInfo.InvariantCulture);
+        }
+
+        static int JsonInt(Dictionary<string, object> obj, string key)
+        {
+            object value = JsonField(obj, key);
+            if (value == null) return -999999;
+            return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+        }
+
+        static bool JsonBool(Dictionary<string, object> obj, string key)
+        {
+            object value = JsonField(obj, key);
+            if (value == null) return false;
+            return Convert.ToBoolean(value, CultureInfo.InvariantCulture);
+        }
+
+        static void TestEvidenceFoundation()
+        {
+            Check("severity names", EventSeverity.Normalize("Critical") == "Critical" &&
+                EventSeverity.Normalize("error") == "Error" &&
+                EventSeverity.Normalize("warning") == "Warning" &&
+                EventSeverity.Normalize("Information") == "Information" &&
+                EventSeverity.Normalize("Verbose") == "Verbose", "name normalization failed");
+            Check("severity numbers", EventSeverity.Normalize("1") == "Critical" &&
+                EventSeverity.Normalize("2") == "Error" && EventSeverity.Normalize("3") == "Warning" &&
+                EventSeverity.Normalize("4") == "Information" && EventSeverity.Normalize("5") == "Verbose" &&
+                EventSeverity.Normalize("0") == "Information", "numeric normalization failed");
+            Check("severity synonyms", EventSeverity.Normalize("Fatal") == "Critical" &&
+                EventSeverity.Normalize("warn") == "Warning" && EventSeverity.Normalize("debug") == "Verbose" &&
+                EventSeverity.Normalize("") == "Unknown" && EventSeverity.Normalize(null) == "Unknown" &&
+                EventSeverity.Normalize("nonsense") == "Unknown", "synonym normalization failed");
+            Check("severity from number", EventSeverity.FromLevelNumber(1) == "Critical" &&
+                EventSeverity.FromLevelNumber(2) == "Error" && EventSeverity.FromLevelNumber(3) == "Warning" &&
+                EventSeverity.FromLevelNumber(4) == "Information" && EventSeverity.FromLevelNumber(5) == "Verbose" &&
+                EventSeverity.FromLevelNumber(99) == "Unknown", "FromLevelNumber failed");
+            Check("severity effective", EventSeverity.Effective(new DiagnosticEvent { Severity = "fatal", Level = "Warning" }) == "Critical" &&
+                EventSeverity.Effective(new DiagnosticEvent { Level = "error" }) == "Error" &&
+                EventSeverity.Effective(new DiagnosticEvent { Severity = "Information", Level = "Error" }) == "Information" &&
+                EventSeverity.Effective(null) == "Unknown", "effective severity failed");
+            Check("severity level helpers", EventSeverity.IsErrorLevel("Critical") && EventSeverity.IsErrorLevel("error") &&
+                !EventSeverity.IsErrorLevel("Warning") && EventSeverity.IsWarningLevel("warn") &&
+                !EventSeverity.IsWarningLevel("Information") && EventSeverity.Rank("Critical") > EventSeverity.Rank("Warning") &&
+                EventSeverity.Display("warn") == "Warning", "level helpers failed");
+
+            DiagnosticEvent ntfsHealthy = new DiagnosticEvent {
+                Id = 98, Log = "System", Provider = "Microsoft-Windows-Ntfs", Level = "Information",
+                Message = "Volume Boot is healthy. No action is needed."
+            };
+            string code, reason;
+            bool kept = Scanner.FinalizeEvent(ntfsHealthy, out code, out reason);
+            Check("routine ntfs healthy filtered", !kept && code == "ntfs-healthy" &&
+                ntfsHealthy.IsRoutine && ntfsHealthy.RoutineReason.Length > 10 &&
+                ntfsHealthy.Severity == "Information", code + " / " + reason);
+
+            DiagnosticEvent ntfsDamaged = new DiagnosticEvent {
+                Id = 98, Log = "System", Provider = "Microsoft-Windows-Ntfs", Level = "Warning",
+                Message = "Volume Boot has errors and may be damaged."
+            };
+            kept = Scanner.FinalizeEvent(ntfsDamaged, out code, out reason);
+            Check("routine ntfs warning kept", kept && !ntfsDamaged.IsRoutine, code + " / " + reason);
+
+            DiagnosticEvent whea = new DiagnosticEvent {
+                Id = 17, Log = "System", Provider = "Microsoft-Windows-WHEA-Logger", Level = "Warning",
+                Message = "A corrected hardware error has occurred."
+            };
+            kept = Scanner.FinalizeEvent(whea, out code, out reason);
+            Check("routine whea 17 kept", kept && whea.Category == "Hardware", code + " / " + whea.Category);
+
+            DiagnosticEvent nonWhea = new DiagnosticEvent {
+                Id = 17, Log = "System", Provider = "Contoso-Updater", Level = "Warning",
+                Message = "Update channel changed."
+            };
+            kept = Scanner.FinalizeEvent(nonWhea, out code, out reason);
+            Check("routine non-whea 17 filtered", !kept && code == "non-whea-id" &&
+                nonWhea.RoutineReason.Contains("WHEA") && nonWhea.RoutineReason.Contains("Contoso-Updater"),
+                code + " / " + reason);
+
+            DiagnosticEvent ntfs55 = new DiagnosticEvent {
+                Id = 55, Log = "System", Provider = "Microsoft-Windows-Ntfs", Level = "Warning",
+                Message = "The file system structure on the disk is corrupt and unusable."
+            };
+            kept = Scanner.FinalizeEvent(ntfs55, out code, out reason);
+            Check("routine ntfs 55 kept", kept, code + " / " + reason);
+
+            DiagnosticEvent other55 = new DiagnosticEvent {
+                Id = 55, Log = "Application", Provider = "SomeApp", Level = "Warning",
+                Message = "Application warning."
+            };
+            kept = Scanner.FinalizeEvent(other55, out code, out reason);
+            Check("routine non-ntfs 55 filtered", !kept && code == "non-ntfs-id-55", code + " / " + reason);
+
+            DiagnosticEvent scm = new DiagnosticEvent {
+                Id = 7000, Log = "System", Provider = "Service Control Manager", Level = "Error",
+                Message = "The DemoService service failed to start due to the following error: The service did not respond."
+            };
+            kept = Scanner.FinalizeEvent(scm, out code, out reason);
+            Check("routine scm 7000 kept", kept, code + " / " + reason);
+
+            DiagnosticEvent nonScm = new DiagnosticEvent {
+                Id = 7000, Log = "Application", Provider = "Contoso-Installer", Level = "Error",
+                Message = "The installer failed to start."
+            };
+            kept = Scanner.FinalizeEvent(nonScm, out code, out reason);
+            Check("routine non-scm 7000 filtered", !kept && code == "non-scm-service-id", code + " / " + reason);
+
+            DateTime g0 = new DateTime(2026, 3, 1, 12, 0, 0);
+            DiagnosticEvent p1 = new DiagnosticEvent {
+                Id = 1000, Log = "Application", Provider = "Application Error", Level = "Error",
+                Message = "Faulting application demo.exe", Time = g0, RecordId = 1
+            };
+            p1.StructuredFields.Add(new StructuredField("AppName", "demo.exe"));
+            p1.StructuredFields.Add(new StructuredField("RecordId", "1"));
+            p1.StructuredFields.Add(new StructuredField("TimeCreated", "2026-03-01T12:00:00Z"));
+            DiagnosticEvent p2 = new DiagnosticEvent {
+                Id = 1000, Log = "Application", Provider = "Application Error", Level = "Error",
+                Message = "Faulting application demo.exe", Time = g0.AddMinutes(5), RecordId = 2
+            };
+            p2.StructuredFields.Add(new StructuredField("AppName", "demo.exe"));
+            p2.StructuredFields.Add(new StructuredField("RecordId", "2"));
+            p2.StructuredFields.Add(new StructuredField("TimeCreated", "2026-03-01T12:05:00Z"));
+            DiagnosticEvent p3 = new DiagnosticEvent {
+                Id = 1000, Log = "Application", Provider = "Application Error", Level = "Error",
+                Message = "Faulting application demo.exe", Time = g0.AddMinutes(10), RecordId = 3
+            };
+            p3.StructuredFields.Add(new StructuredField("AppName", "other.exe"));
+            Check("payload grouping excludes volatile fields",
+                EventSignature.GroupKey(p1) == EventSignature.GroupKey(p2) &&
+                EventSignature.GroupKey(p1) != EventSignature.GroupKey(p3) &&
+                !EventSignature.GroupKey(p1).Contains("recordid"),
+                EventSignature.GroupKey(p1) + " / " + EventSignature.GroupKey(p3));
+            List<EventGroup> payloadGroups = Scanner.Group(new[] { p1, p2, p3 });
+            EventGroup demoGroup = payloadGroups.FirstOrDefault(g => g.Events.Count == 2);
+            Check("payload grouping keeps different payloads apart", payloadGroups.Count == 2 &&
+                demoGroup != null && demoGroup.Latest == p2 &&
+                demoGroup.PayloadSummary == "AppName=demo.exe" &&
+                demoGroup.Signature.Contains("Faulting application demo.exe") &&
+                demoGroup.Signature.Contains("AppName=demo.exe"), payloadGroups.Count.ToString(CultureInfo.InvariantCulture));
+
+            ScanCoverage cov = new ScanCoverage {
+                Source = "Live Windows event logs", Mode = "Live scan", RequestedRange = "7 days",
+                RequestedMinutes = 10080, RawEventsExamined = 100, DiagnosticEventsKept = 4
+            };
+            cov.CountFiltered("ntfs-healthy", "healthy NTFS");
+            cov.CountFiltered("ntfs-healthy", "healthy NTFS");
+            cov.CountFiltered("non-whea-id", "not WHEA");
+            cov.AddAccessIssue("Access denied: Setup");
+            cov.AddAccessIssue("Access denied: Setup");
+            cov.AddNote("Broad scan");
+            cov.AddNote("Broad scan");
+            cov.Truncated = true;
+            Scanner.RecordDumpProbe(cov, 2, "2 crash dumps found");
+            Check("coverage filtered accounting", cov.RoutineEventsFiltered == 3 && cov.FilterReasons.Count == 2 &&
+                cov.FilterReasons.First(r => r.Code == "ntfs-healthy").Count == 2 &&
+                cov.FilterReasons.First(r => r.Code == "non-whea-id").Count == 1,
+                cov.RoutineEventsFiltered.ToString(CultureInfo.InvariantCulture));
+            Check("coverage dedupe and dump channel", cov.AccessIssues.Count == 1 && cov.Notes.Count == 2 &&
+                cov.DumpEventsAdded() == 2 && cov.RawEventsExamined == 100 &&
+                cov.DiagnosticEventsKept == 4 && cov.Channels.Count == 1 &&
+                cov.Channels[0].Channel == "Crash dump folders" && cov.Channels[0].Kept == 2,
+                cov.AccessIssues.Count + "/" + cov.Notes.Count + "/" + cov.DumpEventsAdded());
+            string summary = cov.FormatSummary();
+            Check("coverage summary text", summary.Contains("Coverage: 100 raw event-log record(s) examined, 4 diagnostic event(s) kept") &&
+                summary.Contains("2 crash-dump event(s)") && summary.Contains("3 routine/non-diagnostic event(s) filtered") &&
+                summary.Contains("TRUNCATED") && summary.Contains("ntfs-healthy x2") && summary.Contains("non-whea-id x1") &&
+                summary.Contains("Broad scan") && summary.Contains("Mode: Live scan") &&
+                summary.Contains("7 days (10080 minutes)"), summary);
+
+            ScanCoverage denied = new ScanCoverage { Source = "Live Windows event logs" };
+            Scanner.RecordDumpProbe(denied, 0, "Minidump folder access denied");
+            Check("coverage dump access issue", denied.DumpEventsAdded() == 0 && denied.AccessIssues.Count == 1 &&
+                denied.AccessIssues[0].Contains("denied") && denied.Notes.Count == 0 &&
+                denied.ModeLabel() == "Scan", denied.ModeLabel() + "/" + denied.Notes.Count);
+        }
+
+        static void TestEvidenceXmlImport()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "NiasDiagnosticEvidenceTests");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "full.xml");
+            string xml =
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
+                "<Events xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\">" +
+                "<Event><System>" +
+                "<Provider Name=\"Application Error\" Guid=\"{A0E9B465-B939-57D7-B27D-95D8E140B700}\"/>" +
+                "<EventID Qualifiers=\"0\">1000</EventID>" +
+                "<Version>0</Version><Level>2</Level><Task>100</Task><Opcode>0</Opcode>" +
+                "<Keywords>0x80000000000000</Keywords>" +
+                "<TimeCreated SystemTime=\"2026-12-16T09:04:31.5000000Z\"/>" +
+                "<EventRecordID>4242</EventRecordID>" +
+                "<Correlation ActivityID=\"{11111111-2222-3333-4444-555555555555}\"/>" +
+                "<Execution ProcessID=\"932\" ThreadID=\"1884\"/>" +
+                "<Channel>Application</Channel><Computer>TESTPC</Computer>" +
+                "<Security UserID=\"S-1-5-18\"/>" +
+                "</System><EventData>" +
+                "<Data Name=\"AppName\">demo.exe</Data>" +
+                "<Data Name=\"ExceptionCode\">c0000005</Data>" +
+                "<Data Name=\"FaultingOffset\">000011f0</Data>" +
+                "</EventData>" +
+                "<RenderingInfo Culture=\"en-US\"><Message>Faulting application demo.exe,   version 1.0.0.0\n" +
+                "  Faulting module demo.dll, version 2.0.0.0</Message></RenderingInfo></Event>" +
+                "<Event><System><Provider Name=\"Microsoft-Windows-Ntfs\"/><EventID>98</EventID>" +
+                "<Level>4</Level><TimeCreated SystemTime=\"2026-12-16T09:05:00.0000000Z\"/>" +
+                "<EventRecordID>4243</EventRecordID><Channel>System</Channel><Computer>TESTPC</Computer></System>" +
+                "<EventData><Data Name=\"DriveName\">C:</Data></EventData>" +
+                "<RenderingInfo Culture=\"en-US\"><Message>Volume C: is healthy. No action is needed.</Message></RenderingInfo></Event>" +
+                "<Event><System><Provider Name=\"Contoso-Updater\"/><EventID>17</EventID>" +
+                "<Level>3</Level><TimeCreated SystemTime=\"2026-12-16T09:06:00.0000000Z\"/>" +
+                "<EventRecordID>4244</EventRecordID><Channel>Application</Channel><Computer>TESTPC</Computer></System>" +
+                "<RenderingInfo Culture=\"en-US\"><Message>Update channel changed.</Message></RenderingInfo></Event>" +
+                "<Event><System><Provider Name=\"Microsoft-Windows-Kernel-Power\"/><EventID>41</EventID>" +
+                "<Level>1</Level><TimeCreated SystemTime=\"2026-12-15T22:00:00.0000000Z\"/>" +
+                "<EventRecordID>4245</EventRecordID><Channel>System</Channel><Computer>TESTPC</Computer></System>" +
+                "<EventData><Data Name=\"BugcheckCode\">0</Data></EventData>" +
+                "<RenderingInfo Culture=\"en-US\"><Message>The system has rebooted without cleanly shutting down first.</Message></RenderingInfo></Event>" +
+                "</Events>";
+            try
+            {
+                File.WriteAllText(file, xml, Encoding.UTF8);
+                string note;
+                EventScanResult result = EventLogImporter.ReadFileDetailed(file, out note);
+                Check("evidence xml counts", result.Events.Count == 2 && result.Filtered.Count == 2,
+                    result.Events.Count + "/" + result.Filtered.Count + " " + note);
+                DiagnosticEvent app = result.Events.FirstOrDefault(e => e.Id == 1000 && e.Log == "Application");
+                Check("evidence xml app parsed", app != null, note);
+                if (app != null)
+                {
+                    DateTime expectedUtc = new DateTime(2026, 12, 16, 9, 4, 31, 500, DateTimeKind.Utc);
+                    Check("evidence xml system fields", app.RecordId == 4242 && app.ProcessId == 932 &&
+                        app.ThreadId == 1884 && app.UserSid == "S-1-5-18" &&
+                        app.ActivityId == "{11111111-2222-3333-4444-555555555555}" &&
+                        app.Keywords == "0x80000000000000" && app.Task == "100" &&
+                        app.Opcode == "0" && app.Version == "0" && app.Computer == "TESTPC",
+                        app.RecordId + " " + app.ProcessId + " " + app.ActivityId);
+                    Check("evidence xml utc time", app.TimeUtc == expectedUtc &&
+                        app.TimeUtc.Kind == DateTimeKind.Utc && app.Time == expectedUtc.ToLocalTime(),
+                        app.TimeUtc.ToString("o", CultureInfo.InvariantCulture) + " / " + app.Time.ToString("o", CultureInfo.InvariantCulture));
+                    Check("evidence xml canonical severity", app.Level == "Error" && app.Severity == "Error" &&
+                        app.Category == "Application Errors", app.Level + "/" + app.Severity + "/" + app.Category);
+                    Check("evidence xml payload", app.Data.Count == 3 &&
+                        app.FindStructuredField("AppName") == "demo.exe" &&
+                        app.StructuredFields.Any(f => f.Name == "ExceptionCode" && f.Value == "c0000005"),
+                        app.Data.Count.ToString(CultureInfo.InvariantCulture));
+                    Check("evidence xml message lines", app.Message ==
+                        "Faulting application demo.exe, version 1.0.0.0\nFaulting module demo.dll, version 2.0.0.0",
+                        app.Message.Replace("\r", "\\r").Replace("\n", "\\n"));
+                    Check("evidence xml raw and provenance", app.RawXml.Contains("<Event") && !app.RawXmlTruncated &&
+                        app.Source.StartsWith("Imported file:", StringComparison.Ordinal) &&
+                        app.Details.Contains("App Name: demo.exe"), app.Source);
+                }
+                DiagnosticEvent critical = result.Events.FirstOrDefault(e => e.Id == 41);
+                Check("evidence xml critical level", critical != null && critical.Severity == "Critical" &&
+                    critical.Level == "Critical" && critical.Category == "Unexpected Restarts",
+                    critical == null ? "missing" : critical.Level + "/" + critical.Severity + "/" + critical.Category);
+                Check("evidence xml routine reasons", result.Filtered.Any(f => f.RoutineReasonCode == "ntfs-healthy" && f.IsRoutine) &&
+                    result.Filtered.Any(f => f.RoutineReasonCode == "non-whea-id" && f.RoutineReason.Contains("Contoso-Updater")),
+                    string.Join(",", result.Filtered.Select(f => f.RoutineReasonCode).ToArray()));
+                ScanCoverage cov = result.Coverage;
+                Check("evidence xml coverage", cov.RawEventsExamined == 4 && cov.DiagnosticEventsKept == 2 &&
+                    cov.RoutineEventsFiltered == 2 && !cov.Truncated && cov.Channels.Count == 1 &&
+                    cov.Channels[0].Channel == "full.xml" &&
+                    cov.Channels[0].RawEvents == 4 && cov.Channels[0].Kept == 2 && cov.Channels[0].RoutineFiltered == 2 &&
+                    cov.FilterReasons.Any(r => r.Code == "ntfs-healthy" && r.Count == 1) &&
+                    cov.FilterReasons.Any(r => r.Code == "non-whea-id" && r.Count == 1) &&
+                    cov.Source == "Imported file: full.xml" && cov.Mode == "Imported XML export",
+                    cov.RawEventsExamined + "/" + cov.DiagnosticEventsKept + "/" + cov.RoutineEventsFiltered);
+            }
+            finally
+            {
+                try { Directory.Delete(folder, true); } catch { }
+            }
+
+            string raw = "  alpha   beta \r\n\r\n gamma\t delta  ";
+            Check("message normalization preserves breaks",
+                EventLogImporter.NormalizeMessageText(raw) == "alpha beta\n\ngamma delta",
+                EventLogImporter.NormalizeMessageText(raw).Replace("\n", "\\n"));
+            string longXml = new string('x', 20000);
+            string bounded = EventLogImporter.BoundRawXml(longXml);
+            Check("raw xml bounded", bounded.Length == EventLogImporter.RawXmlLimit &&
+                bounded.EndsWith("<!-- RawXml truncated -->", StringComparison.Ordinal) &&
+                EventLogImporter.BoundRawXml("short") == "short",
+                bounded.Length.ToString(CultureInfo.InvariantCulture));
+        }
+
+        static void TestIncidentBuilder()
+        {
+            DateTime t0 = new DateTime(2026, 2, 3, 18, 0, 0);
+            DiagnosticEvent whea1 = NewTestEvent(17, "System", "Microsoft-Windows-WHEA-Logger", "Error",
+                t0.AddMinutes(-8), "A fatal hardware error has occurred.");
+            whea1.RecordId = 501; whea1.ActivityId = "act-incident"; whea1.Category = "Hardware";
+            DiagnosticEvent whea2 = NewTestEvent(17, "System", "Microsoft-Windows-WHEA-Logger", "Error",
+                t0.AddMinutes(-9), "A fatal hardware error has occurred.");
+            whea2.RecordId = 502; whea2.ActivityId = "act-incident"; whea2.Category = "Hardware";
+            DiagnosticEvent context = NewTestEvent(7036, "System", "Service Control Manager", "Information",
+                t0.AddMinutes(-20), "The Demo service entered the running state.");
+            context.RecordId = 500;
+            DiagnosticEvent primary = NewTestEvent(1001, "System", "Microsoft-Windows-WER-SystemErrorReporting", "Error",
+                t0, "The computer has rebooted from a bugcheck. The bugcheck was: 0x00000124 (0x0000000000000000).");
+            primary.BugCheck = 0x124;
+            primary.DumpPath = "C:\\Windows\\Minidump\\020326-01.dmp";
+            primary.RecordId = 503; primary.ActivityId = "act-incident";
+            primary.Category = Scanner.Category(primary); primary.Title = Scanner.Title(primary);
+            DiagnosticEvent restart = NewTestEvent(41, "System", "Microsoft-Windows-Kernel-Power", "Critical",
+                t0.AddMinutes(2), "The system has rebooted without cleanly shutting down first.");
+            restart.RecordId = 504;
+            DiagnosticEvent aftermath = NewTestEvent(7036, "System", "Service Control Manager", "Information",
+                t0.AddMinutes(5), "The Demo service entered the running state.");
+            aftermath.RecordId = 505;
+            DiagnosticEvent late = NewTestEvent(51, "System", "Disk", "Warning",
+                t0.AddMinutes(180), "An error was detected on device \\Device\\Harddisk0 during a paging operation.");
+            late.RecordId = 506;
+            List<DiagnosticEvent> list = new List<DiagnosticEvent> { whea1, whea2, context, primary, restart, aftermath, late };
+            IncidentBuildResult result = IncidentBuilder.Build(list);
+            Check("incident count", result.Incidents.Count == 1, result.Incidents.Count.ToString(CultureInfo.InvariantCulture));
+            Check("incident method/coverage statements", result.MethodNote.Contains("correlation ID") &&
+                result.UnassignedEventCount == 1 && result.UnassignedStatement.Contains("1 diagnostic event") &&
+                result.OverallConfidence == "high", result.UnassignedStatement + " / " + result.OverallConfidence);
+            if (result.Incidents.Count == 1)
+            {
+                Incident inc = result.Incidents[0];
+                Check("incident identity", inc.Id == "INC-001" && inc.Kind == "blue-screen" &&
+                    inc.Title == "Blue screen 0x00000124" && inc.Anchor == primary,
+                    inc.Id + "/" + inc.Kind + "/" + inc.Title);
+                Check("incident stop/dump", inc.StopCode == "0x00000124" && inc.StopCodeName.Length > 0 &&
+                    inc.DumpPath == primary.DumpPath && inc.AnchorTime == t0 &&
+                    inc.AnchorTimeUtc == EventFacts.UtcTime(primary),
+                    inc.StopCode + "/" + inc.DumpPath + "/" + inc.StopCodeName);
+                Check("incident high confidence", inc.Confidence == "high" && inc.ConfidenceReasons.Count >= 2 &&
+                    inc.Limits.Count > 0 && inc.Interpretation.Contains("0x00000124"), inc.Confidence);
+                IncidentTimelineEntry wheaEntry = inc.Timeline.FirstOrDefault(en => en.Event == whea1);
+                IncidentTimelineEntry whea2Entry = inc.Timeline.FirstOrDefault(en => en.Event == whea2);
+                IncidentTimelineEntry contextEntry = inc.Timeline.FirstOrDefault(en => en.Event == context);
+                IncidentTimelineEntry primaryEntry = inc.Timeline.FirstOrDefault(en => en.Event == primary);
+                IncidentTimelineEntry restartEntry = inc.Timeline.FirstOrDefault(en => en.Event == restart);
+                IncidentTimelineEntry afterEntry = inc.Timeline.FirstOrDefault(en => en.Event == aftermath);
+                Check("incident timeline relations", wheaEntry != null && wheaEntry.Relation == TimelineRelation.Precursor &&
+                    wheaEntry.Correlation == "correlation ID" && wheaEntry.RecurrenceCount == 2 &&
+                    whea2Entry != null && whea2Entry.Relation == TimelineRelation.Precursor &&
+                    contextEntry != null && contextEntry.Relation == TimelineRelation.Context &&
+                    primaryEntry != null && primaryEntry.Relation == TimelineRelation.CrashEvidence &&
+                    restartEntry != null && restartEntry.Relation == TimelineRelation.CrashEvidence &&
+                    afterEntry != null && afterEntry.Relation == TimelineRelation.Aftermath &&
+                    afterEntry.Correlation == "nearest time",
+                    (wheaEntry == null ? "whea missing" : wheaEntry.Relation + "/" + wheaEntry.Correlation + "/" + wheaEntry.RecurrenceCount) +
+                    " / " + (restartEntry == null ? "restart missing" : restartEntry.Relation) +
+                    " / " + (afterEntry == null ? "after missing" : afterEntry.Relation + "/" + afterEntry.Correlation));
+                Check("incident timeline ordered", inc.Timeline.Count == 6 &&
+                    inc.Timeline[0].Event == context && inc.Timeline[5].Event == aftermath,
+                    inc.Timeline.Count.ToString(CultureInfo.InvariantCulture));
+                Check("incident recurring precursors", inc.RecurringPrecursors.Count == 1 &&
+                    inc.RecurringPrecursors[0].Contains("recurred 2x") &&
+                    inc.RecurringPrecursors[0].Contains("WHEA-Logger"),
+                    inc.RecurringPrecursors.Count == 0 ? "none" : inc.RecurringPrecursors[0]);
+                Check("incident evidence", inc.Evidence.Count >= 3 &&
+                    inc.Evidence[0].Relation == TimelineRelation.CrashEvidence,
+                    inc.Evidence.Count.ToString(CultureInfo.InvariantCulture));
+                EventGroup restartGroup = new EventGroup();
+                restartGroup.Events.Add(restart);
+                Check("incident find helpers", IncidentBuilder.FindForEvent(result, restart) == inc &&
+                    IncidentBuilder.FindForEvent(result, late) == null &&
+                    IncidentBuilder.FindForGroup(result, restartGroup) == inc &&
+                    IncidentBuilder.FindForGroup(result, new EventGroup()) == null, "find helpers failed");
+                string pane = IncidentBuilder.BuildPaneTimeline(inc, primary);
+                Check("incident pane timeline", pane.Contains("Blue screen 0x00000124") && pane.Contains("Confidence: High") &&
+                    pane.Contains("Stop code: 0x00000124") && pane.Contains(">> [crash evidence]") &&
+                    pane.Contains("[precursor]") && pane.Contains("Limits / missing evidence:"), pane);
+                string line = IncidentBuilder.FormatEntryLine(primaryEntry, true);
+                Check("incident entry line", line.Contains("[crash evidence]") && line.Contains(" UTC") &&
+                    line.Contains("Blue screen 0x00000124 | Microsoft-Windows-WER-SystemErrorReporting #1001"), line);
+                Check("incident confidence display", IncidentBuilder.ConfidenceDisplay("high") == "High" &&
+                    IncidentBuilder.ConfidenceDisplay("") == "Insufficient", IncidentBuilder.ConfidenceDisplay("high"));
+            }
+
+            DateTime t1 = new DateTime(2026, 2, 10, 9, 0, 0);
+            DiagnosticEvent bugA = NewTestEvent(1001, "System", "Microsoft-Windows-WER-SystemErrorReporting", "Error",
+                t1, "The computer has rebooted from a bugcheck. The bugcheck was: 0x0000009c.");
+            bugA.BugCheck = 0x9C;
+            DiagnosticEvent powerA = NewTestEvent(41, "System", "Microsoft-Windows-Kernel-Power", "Critical",
+                t1.AddMinutes(3), "The system has rebooted without cleanly shutting down first.");
+            DiagnosticEvent bugB = NewTestEvent(1001, "System", "Microsoft-Windows-WER-SystemErrorReporting", "Error",
+                t1.AddDays(2), "The computer has rebooted from a bugcheck. The bugcheck was: 0x00000050.");
+            bugB.BugCheck = 0x50;
+            IncidentBuildResult separated = IncidentBuilder.Build(new List<DiagnosticEvent> { bugA, powerA, bugB });
+            Check("incident merge within window", separated.Incidents.Count == 2 &&
+                separated.Incidents[0].Anchor == bugB && separated.Incidents[0].Id == "INC-001" &&
+                separated.Incidents[1].Anchor == bugA && separated.Incidents[1].Id == "INC-002" &&
+                separated.Incidents[1].Timeline.Count == 2 && separated.Incidents[1].Timeline[1].Event == powerA &&
+                separated.UnassignedEventCount == 0 && separated.OverallConfidence == "medium",
+                separated.Incidents.Count + " incidents / " + separated.UnassignedStatement + " / " + separated.OverallConfidence);
+
+            DiagnosticEvent restartOnly = NewTestEvent(41, "System", "Microsoft-Windows-Kernel-Power", "Critical",
+                t1, "The system has rebooted without cleanly shutting down first.");
+            IncidentBuildResult restartResult = IncidentBuilder.Build(new List<DiagnosticEvent> { restartOnly });
+            Check("incident restart only", restartResult.Incidents.Count == 1 &&
+                restartResult.Incidents[0].Kind == "unexpected-restart" &&
+                restartResult.Incidents[0].Confidence == "low" &&
+                restartResult.Incidents[0].StopCode == "" &&
+                restartResult.Incidents[0].Limits.Any(l => l.Contains("No stop code")) &&
+                restartResult.Incidents[0].Interpretation.Contains("Event 41/6008") &&
+                restartResult.OverallConfidence == "low",
+                restartResult.Incidents.Count == 0 ? "no incident" : restartResult.Incidents[0].Confidence + "/" + restartResult.Incidents[0].Kind);
+
+            DateTime t2 = new DateTime(2026, 2, 12, 14, 0, 0);
+            DiagnosticEvent app1 = NewTestEvent(1000, "Application", "Application Error", "Error",
+                t2, "Faulting application demo.exe, version 1.0.0.0");
+            DiagnosticEvent app2 = NewTestEvent(1000, "Application", "Application Error", "Error",
+                t2.AddMinutes(2), "Faulting application demo.exe, version 1.0.0.0");
+            DiagnosticEvent app3 = NewTestEvent(1000, "Application", "Application Error", "Error",
+                t2.AddMinutes(4), "Faulting application demo.exe, version 1.0.0.0");
+            app1.RecordId = 1; app2.RecordId = 2; app3.RecordId = 3;
+            app1.Details = "App Name: demo.exe"; app2.Details = "App Name: demo.exe"; app3.Details = "App Name: demo.exe";
+            IncidentBuildResult appResult = IncidentBuilder.Build(new List<DiagnosticEvent> { app1, app2, app3 });
+            Check("incident app cluster", appResult.Incidents.Count == 1 &&
+                appResult.Incidents[0].Kind == "application-crash" &&
+                appResult.Incidents[0].Title == "Application crash cluster" &&
+                appResult.Incidents[0].Anchor == app1 &&
+                appResult.Incidents[0].Confidence == "high" &&
+                appResult.Incidents[0].Timeline.Count == 3 &&
+                appResult.Incidents[0].Timeline.All(en => en.Relation == TimelineRelation.CrashEvidence) &&
+                appResult.Incidents[0].Interpretation.Contains("demo.exe") &&
+                appResult.Incidents[0].Limits.Any(l => l.Contains("do not by themselves show")),
+                appResult.Incidents.Count == 0 ? "no incident" :
+                    appResult.Incidents[0].Title + "/" + appResult.Incidents[0].Confidence + "/" + appResult.Incidents[0].Timeline.Count);
+
+            DiagnosticEvent lone = NewTestEvent(7, "System", "Microsoft-Windows-WHEA-Logger", "Warning",
+                t2, "A corrected hardware error has occurred.");
+            IncidentBuildResult none = IncidentBuilder.Build(new List<DiagnosticEvent> { lone });
+            Check("incident no anchor", none.Incidents.Count == 0 && none.OverallConfidence == "insufficient" &&
+                none.NoAnchorStatement.Contains("No crash anchor") && none.UnassignedEventCount == 1 &&
+                none.UnassignedStatement.Length > 0, none.NoAnchorStatement);
+            IncidentBuildResult empty = IncidentBuilder.Build(new List<DiagnosticEvent>());
+            Check("incident empty input", empty.Incidents.Count == 0 && empty.NoAnchorStatement.Contains("No diagnostic events") &&
+                empty.OverallConfidence == "insufficient", empty.NoAnchorStatement);
+        }
+
+        static void TestReportUpgrade()
+        {
+            DateTime t0 = new DateTime(2026, 2, 3, 18, 0, 0);
+            DiagnosticEvent whea1 = NewTestEvent(17, "System", "Microsoft-Windows-WHEA-Logger", "Error",
+                t0.AddMinutes(-8), "A fatal hardware error has occurred.");
+            whea1.RecordId = 501; whea1.ActivityId = "act-report"; whea1.Title = "Hardware error (WHEA)";
+            DiagnosticEvent whea2 = NewTestEvent(17, "System", "Microsoft-Windows-WHEA-Logger", "Error",
+                t0.AddMinutes(-9), "A fatal hardware error has occurred.");
+            whea2.RecordId = 502; whea2.ActivityId = "act-report"; whea2.Title = "Hardware error (WHEA)";
+            DiagnosticEvent primary = NewTestEvent(1001, "System", "Microsoft-Windows-WER-SystemErrorReporting", "Error",
+                t0, "The computer has rebooted from a bugcheck. The bugcheck was: 0x00000124 (0x0000000000000000).");
+            primary.BugCheck = 0x124;
+            primary.DumpPath = "C:\\Windows\\Minidump\\020326-01.dmp";
+            primary.RecordId = 503; primary.ActivityId = "act-report";
+            primary.Category = Scanner.Category(primary); primary.Title = Scanner.Title(primary);
+            DiagnosticEvent restart = NewTestEvent(41, "System", "Microsoft-Windows-Kernel-Power", "Critical",
+                t0.AddMinutes(2), "The system has rebooted without cleanly shutting down first.");
+            restart.RecordId = 504;
+            List<DiagnosticEvent> events = new List<DiagnosticEvent> { whea1, whea2, primary, restart };
+            Dictionary<string, string> info = new Dictionary<string, string>();
+            info["Processor"] = "Test CPU";
+            info["Memory"] = "16 GB\r\nDDR5";
+            ScanCoverage cov = new ScanCoverage {
+                Source = "Live Windows event logs", Mode = "Live scan", RequestedRange = "7 days",
+                RequestedMinutes = 10080,
+                StartedUtc = new DateTime(2026, 2, 3, 17, 0, 0, DateTimeKind.Utc),
+                CompletedUtc = new DateTime(2026, 2, 3, 17, 0, 5, DateTimeKind.Utc),
+                BroadScan = true, RawEventsExamined = 1234, DiagnosticEventsKept = events.Count
+            };
+            cov.Channels.Add(new ChannelCoverage {
+                Channel = "System", Scope = "high-signal IDs", RawEvents = 900, Kept = 4,
+                RoutineFiltered = 1, Status = "Read"
+            });
+            cov.CountFiltered("ntfs-healthy", "NTFS volume health check at Information level.");
+            cov.CountFiltered("ntfs-healthy", "NTFS volume health check at Information level.");
+            cov.CountFiltered("non-whea-id", "Event ID 17 from a non-WHEA provider.");
+            cov.Truncated = true;
+            cov.AddAccessIssue("Setup channel: access denied");
+            cov.AddNote("Broad scan added optional channels.");
+            Scanner.RecordDumpProbe(cov, 1, "1 crash dump in C:\\Windows\\Minidump");
+            DiagnosticEvent routine = new DiagnosticEvent {
+                Id = 98, IsRoutine = true, RoutineReasonCode = "ntfs-healthy",
+                RoutineReason = "Routine NTFS health", Level = "Information"
+            };
+            ReportContext context = new ReportContext {
+                Coverage = cov, FilteredEvents = new List<DiagnosticEvent> { routine },
+                Source = "", AppVersion = "1.4.35", BroadScan = true
+            };
+
+            string text = ReportBuilder.Build(events, info, "last 7 days", false, "test note", context);
+            Check("report header", text.Contains("App version    : 1.4.35") &&
+                text.Contains("Data source    : Live Windows event logs") &&
+                text.Contains("Routine filter : 3 routine/non-diagnostic event(s) filtered; results TRUNCATED") &&
+                text.Contains("Scan notes     : test note") && text.Contains("UTC"), "header missing");
+            int what = text.IndexOf("WHAT HAPPENED");
+            int timelines = text.IndexOf("CRASH INCIDENT TIMELINES");
+            int signatures = text.IndexOf("RECURRING SIGNATURES (PAYLOAD-AWARE)");
+            int findings = text.IndexOf("FINDINGS");
+            int specs = text.IndexOf("PC SPECIFICATIONS");
+            int cover = text.IndexOf("COVERAGE & METHOD");
+            int notes = text.LastIndexOf("NOTES");
+            Check("report text section order", what > 0 && timelines > what && signatures > timelines &&
+                findings > signatures && specs > findings && cover > specs && notes > cover,
+                what + "/" + timelines + "/" + signatures + "/" + findings + "/" + specs + "/" + cover + "/" + notes);
+            Check("report what happened", text.Contains(
+                "Examined 1234 raw event-log record(s): 4 diagnostic event(s) kept (including 1 crash-dump event(s)), " +
+                "3 routine/non-diagnostic event(s) filtered; results were TRUNCATED by a per-query/import cap; " +
+                "1 access/query issue(s) reported.") &&
+                text.Contains("Reconstructed 1 crash/restart incident(s); overall incident confidence: High") &&
+                text.Contains("Blue screen 0x00000124"), "what happened missing");
+            Check("report timeline text", text.Contains("Confidence: High") &&
+                text.Contains("Confidence basis:") && text.Contains("Stop code   : 0x00000124") &&
+                text.Contains("Dump file   : C:\\Windows\\Minidump\\020326-01.dmp") &&
+                text.Contains("[precursor]") && text.Contains("[crash evidence]") &&
+                text.Contains("Limits / missing evidence:") && text.Contains("Recommended next steps:"),
+                "timeline text missing");
+            Check("report recurring text", text.Contains("x2 [Error]") &&
+                text.Contains("Microsoft-Windows-WHEA-Logger #17") &&
+                text.Contains("Payload: (no non-volatile payload fields)"), "recurring signature text missing");
+            Check("report findings/specs text", text.Contains("Likely cause:") &&
+                text.Contains("Recommended fixes:") && text.Contains("Processor: Test CPU") &&
+                text.Contains("Memory:\r\n  16 GB\r\n  DDR5"), "findings/specs missing");
+            Check("report coverage text", text.Contains("Raw event-log records examined: 1234") &&
+                text.Contains("Diagnostic events kept: 4 (plus 1 crash-dump event(s) from the dump-folder probe; total 5)") &&
+                text.Contains("Routine/non-diagnostic events filtered: 3") &&
+                text.Contains("Truncated: YES") && text.Contains("Broad scan: yes") &&
+                text.Contains("ntfs-healthy x2") && text.Contains("non-whea-id x1") &&
+                text.Contains("Setup channel: access denied") && text.Contains("Crash dump folders") &&
+                text.Contains("Broad scan added optional channels."), "coverage text missing");
+
+            string json = ReportBuilder.BuildJson(events, info, "last 7 days", false, "test note", context);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            Dictionary<string, object> root = serializer.DeserializeObject(json) as Dictionary<string, object>;
+            Check("report json parses", root != null, "invalid json");
+            if (root != null)
+            {
+                Check("report json legacy keys", root.ContainsKey("generated") && root.ContainsKey("computer") &&
+                    root.ContainsKey("scanWindow") && root.ContainsKey("administrator") &&
+                    root.ContainsKey("scanNote") && root.ContainsKey("counts") &&
+                    root.ContainsKey("specifications") && root.ContainsKey("findings") &&
+                    JsonInt(root, "schemaVersion") == 2 && JsonText(root, "appVersion") == "1.4.35" &&
+                    JsonText(root, "scanWindow") == "last 7 days" && JsonText(root, "scanNote") == "test note" &&
+                    JsonText(root, "utcOffset").StartsWith("UTC", StringComparison.Ordinal) &&
+                    JsonText(root, "generatedUtc").EndsWith("UTC", StringComparison.Ordinal),
+                    "root keys missing");
+                Dictionary<string, object> summaryObj = JsonObject(JsonField(root, "summary"));
+                Check("report json summary", JsonInt(summaryObj, "diagnosticEvents") == 4 &&
+                    JsonInt(summaryObj, "incidents") == 1 && JsonText(summaryObj, "overallConfidence") == "high" &&
+                    JsonInt(summaryObj, "routineEventsFiltered") == 3 && JsonBool(summaryObj, "truncated") &&
+                    JsonText(summaryObj, "whatHappened").Contains("Reconstructed 1 crash/restart incident(s)"),
+                    JsonText(summaryObj, "whatHappened"));
+                Dictionary<string, object> specsObj = JsonObject(JsonField(root, "specifications"));
+                Check("report json specifications", JsonText(specsObj, "Processor") == "Test CPU" &&
+                    JsonText(specsObj, "Memory") == "16 GB\r\nDDR5", JsonText(specsObj, "Processor"));
+                object[] findingsArr = JsonArray(JsonField(root, "findings"));
+                Dictionary<string, object> firstFinding = findingsArr.Length > 0 ? JsonObject(findingsArr[0]) : null;
+                Check("report json findings preserved", findingsArr.Length == 3 &&
+                    firstFinding != null && firstFinding.ContainsKey("eventId") &&
+                    firstFinding.ContainsKey("title") && firstFinding.ContainsKey("likelyCause") &&
+                    firstFinding.ContainsKey("recommendedFixes") && firstFinding.ContainsKey("occurrences") &&
+                    JsonText(firstFinding, "severity").Length > 0,
+                    findingsArr.Length.ToString(CultureInfo.InvariantCulture));
+                object[] incidentArr = JsonArray(JsonField(root, "incidents"));
+                Dictionary<string, object> incident = incidentArr.Length > 0 ? JsonObject(incidentArr[0]) : null;
+                Dictionary<string, object> confidence = JsonObject(JsonField(incident, "confidence"));
+                object[] timeline = JsonArray(JsonField(incident, "timeline"));
+                Dictionary<string, object> anchorObj = JsonObject(JsonField(incident, "anchor"));
+                Check("report json incident", incidentArr.Length == 1 && incident != null &&
+                    JsonText(incident, "kind") == "blue-screen" && JsonText(incident, "stopCode") == "0x00000124" &&
+                    JsonText(incident, "dumpFile") == primary.DumpPath &&
+                    JsonText(incident, "anchorTimeUtc").EndsWith("UTC", StringComparison.Ordinal) &&
+                    JsonText(incident, "recommendedFixes").Length > 0,
+                    incidentArr.Length.ToString(CultureInfo.InvariantCulture));
+                Check("report json incident confidence", confidence != null &&
+                    JsonText(confidence, "level") == "high" && JsonText(confidence, "label") == "High" &&
+                    JsonArray(JsonField(confidence, "reasons")).Length >= 2, JsonText(confidence, "level"));
+                bool eventsComplete = true;
+                bool hasPrecursor = false, hasCrash = false;
+                for (int i = 0; i < timeline.Length; i++)
+                {
+                    Dictionary<string, object> entry = JsonObject(timeline[i]);
+                    if (entry == null) { eventsComplete = false; continue; }
+                    string relation = JsonText(entry, "relation");
+                    if (relation == "precursor") hasPrecursor = true;
+                    if (relation == "crash evidence") hasCrash = true;
+                    Dictionary<string, object> ev = JsonObject(JsonField(entry, "event"));
+                    if (ev == null || JsonInt(ev, "recordId") <= 0 || JsonText(ev, "timeUtc").Length == 0) eventsComplete = false;
+                }
+                Check("report json incident timeline", timeline.Length == 4 && hasPrecursor && hasCrash && eventsComplete &&
+                    anchorObj != null && JsonInt(anchorObj, "recordId") == 503 &&
+                    JsonText(anchorObj, "provider") == "Microsoft-Windows-WER-SystemErrorReporting" &&
+                    JsonArray(JsonField(incident, "evidence")).Length > 0 &&
+                    JsonArray(JsonField(incident, "limits")).Length > 0 &&
+                    JsonArray(JsonField(incident, "recurringPrecursors")).Length == 1,
+                    timeline.Length + "/" + hasPrecursor + "/" + hasCrash);
+                object[] signatureArr = JsonArray(JsonField(root, "signatures"));
+                Dictionary<string, object> sig = signatureArr.Length > 0 ? JsonObject(signatureArr[0]) : null;
+                Check("report json signatures", signatureArr.Length == 1 && sig != null &&
+                    JsonInt(sig, "occurrences") == 2 && JsonInt(sig, "latestRecordId") == 501 &&
+                    JsonText(sig, "provider") == "Microsoft-Windows-WHEA-Logger" &&
+                    JsonText(sig, "payloadSummary") == "" && JsonText(sig, "firstSeenUtc").Contains("UTC") &&
+                    JsonText(sig, "latestMessage").Contains("A fatal hardware error"),
+                    signatureArr.Length.ToString(CultureInfo.InvariantCulture));
+                Dictionary<string, object> coverageObj = JsonObject(JsonField(root, "coverage"));
+                object[] channels = JsonArray(JsonField(coverageObj, "channels"));
+                object[] filterReasons = JsonArray(JsonField(coverageObj, "filterReasons"));
+                Dictionary<string, object> firstReason = filterReasons.Length > 0 ? JsonObject(filterReasons[0]) : null;
+                Check("report json coverage", JsonBool(coverageObj, "recorded") &&
+                    JsonText(coverageObj, "source") == "Live Windows event logs" &&
+                    JsonInt(coverageObj, "rawEventsExamined") == 1234 && JsonInt(coverageObj, "diagnosticEventsKept") == 4 &&
+                    JsonInt(coverageObj, "dumpEventsAdded") == 1 && JsonInt(coverageObj, "routineEventsFiltered") == 3 &&
+                    JsonBool(coverageObj, "truncated") && JsonBool(coverageObj, "broadScan") &&
+                    channels.Length == 2 && filterReasons.Length == 2 &&
+                    firstReason != null && JsonText(firstReason, "code") == "ntfs-healthy" && JsonInt(firstReason, "count") == 2 &&
+                    JsonArray(JsonField(coverageObj, "accessIssues")).Length == 1 &&
+                    JsonArray(JsonField(coverageObj, "notes")).Length == 2,
+                    JsonText(coverageObj, "source") + "/" + channels.Length + "/" + filterReasons.Length);
+            }
+
+            string legacyJson = ReportBuilder.BuildJson(events, info, "last 7 days", false, "");
+            Dictionary<string, object> legacyRoot = serializer.DeserializeObject(legacyJson) as Dictionary<string, object>;
+            Dictionary<string, object> legacyCoverage = JsonObject(JsonField(legacyRoot, "coverage"));
+            Check("report legacy json context", legacyRoot != null && JsonInt(legacyRoot, "schemaVersion") == 2 &&
+                !JsonBool(legacyCoverage, "recorded") && JsonArray(JsonField(legacyRoot, "findings")).Length == 3 &&
+                JsonArray(JsonField(legacyRoot, "incidents")).Length == 1,
+                legacyJson.Length.ToString(CultureInfo.InvariantCulture));
+            string legacyText = ReportBuilder.Build(events, info, "last 7 days", false, "");
+            Check("report legacy text context", legacyText.Contains("PC SPECIFICATIONS") &&
+                legacyText.Contains("Likely cause:") && legacyText.Contains("Coverage accounting was not recorded") &&
+                legacyText.Contains("App version    : not recorded"), "legacy text missing");
+        }
+
+        static void TestEventSearch()
+        {
+            DiagnosticEvent item = NewTestEvent(4101, "System", "Display", "Warning",
+                new DateTime(2026, 1, 1, 10, 0, 0),
+                "Display driver nvlddmkm stopped responding and has successfully recovered.");
+            item.Title = "Display driver reset";
+            item.Details = "Driver Name: \\Driver\\WUDFRd\r\nFailure Name: \\Driver\\nvlddmkm";
+            item.StructuredFields.Add(new StructuredField("ErrorSource", "4"));
+            item.Data.Add("4");
+            item.DumpPath = "C:\\Windows\\LiveKernelReports\\WD\\WD-20260101.dmp";
+            item.RecordId = 9876;
+            item.Computer = "WORKSHOP-PC";
+            Check("search words whole words", EventSearch.Matches(item, "display nvlddmkm", EventSearchMode.Words) &&
+                EventSearch.Matches(item, "nvlddmkm display", EventSearchMode.Words) &&
+                !EventSearch.Matches(item, "kern nvlddmkm", EventSearchMode.Words) &&
+                !EventSearch.Matches(item, "nvld", EventSearchMode.Words) &&
+                !EventSearch.Matches(item, "display kern", EventSearchMode.Words), "whole-word failed");
+            Check("search substring mode", EventSearch.Matches(item, "nvldd", EventSearchMode.Substring) &&
+                EventSearch.Matches(item, "driver nvld", EventSearchMode.Substring) &&
+                !EventSearch.Matches(item, "display nvld", EventSearchMode.Substring) &&
+                !EventSearch.Matches(item, "display unknownword", EventSearchMode.Substring) &&
+                EventSearch.Matches(item, "erv", true), "substring failed");
+            Check("search modes differ on phrase", EventSearch.Matches(item, "driver nvld", EventSearchMode.Substring) &&
+                !EventSearch.Matches(item, "driver nvld", EventSearchMode.Words), "mode difference failed");
+            Check("search fields", EventSearch.Matches(item, "WUDFRd", EventSearchMode.Words) &&
+                EventSearch.Matches(item, "WORKSHOP-PC", EventSearchMode.Substring) &&
+                EventSearch.Matches(item, "9876", EventSearchMode.Words) &&
+                EventSearch.Matches(item, "ErrorSource 4", EventSearchMode.Words) &&
+                EventSearch.Matches(item, "LiveKernelReports", EventSearchMode.Substring) &&
+                EventSearch.Matches(item, "Display driver reset", EventSearchMode.Substring), "field search failed");
+            DiagnosticEvent routine = new DiagnosticEvent {
+                Id = 98, Log = "System", Provider = "Microsoft-Windows-Ntfs", Level = "Information",
+                Category = "Storage", Title = "NTFS volume health check",
+                Message = "Volume C: is healthy.", IsRoutine = true,
+                RoutineReasonCode = "ntfs-healthy", RoutineReason = "NTFS volume health check at Information level."
+            };
+            Check("search routine reason", EventSearch.Matches(routine, "ntfs-healthy", EventSearchMode.Words) &&
+                EventSearch.Matches(routine, "health check", EventSearchMode.Words), "routine reason search failed");
+            Check("search empty and null", EventSearch.Matches(item, "   ", EventSearchMode.Words) &&
+                EventSearch.Matches(item, "", EventSearchMode.Substring) &&
+                !EventSearch.Matches(null, "x", false), "empty/null search");
+        }
+
+        static void TestDiagnosisUpgrade()
+        {
+            DateTime local = new DateTime(2026, 2, 3, 18, 0, 0);
+            DateTime utc = DateTime.SpecifyKind(local.ToUniversalTime(), DateTimeKind.Utc);
+            DiagnosticEvent primary = NewTestEvent(1001, "System", "Microsoft-Windows-WER-SystemErrorReporting", "Error",
+                local, "The computer has rebooted from a bugcheck.");
+            primary.BugCheck = 0x124;
+            primary.Category = Scanner.Category(primary); primary.Title = Scanner.Title(primary);
+            primary.RecordId = 77; primary.TimeUtc = utc; primary.Source = "Live Windows event log";
+            primary.ProcessId = 4; primary.ThreadId = 8; primary.UserSid = "S-1-5-18";
+            primary.ActivityId = "{activity-77}"; primary.Keywords = "0x80000000000000";
+            primary.Task = "100"; primary.Opcode = "0"; primary.Version = "0"; primary.Computer = "TESTPC";
+            primary.RawXml = "<Event xmlns=\"test\"><System>raw</System></Event>";
+            primary.RawXmlTruncated = true;
+            primary.StructuredFields.Add(new StructuredField("Param1", "0x0"));
+            primary.Details = "Bugcheck Code: 0x00000124";
+            primary.DumpPath = "C:\\Windows\\Minidump\\020326-01.dmp";
+            string details = DiagnosisText.FormatEventDetails(primary);
+            Check("diagnosis enriched time/source", details.Contains("Source: Live Windows event log") &&
+                details.Contains(local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " local") &&
+                details.Contains(utc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC"), details);
+            Check("diagnosis enriched system fields", details.Contains("Record ID 77") &&
+                details.Contains("Computer TESTPC") && details.Contains("Process 4") &&
+                details.Contains("Thread 8") && details.Contains("User S-1-5-18") &&
+                details.Contains("Activity {activity-77}") && details.Contains("Keywords 0x80000000000000") &&
+                details.Contains("Task 100") && details.Contains("Opcode 0") && details.Contains("Version 0") &&
+                details.Contains("(Error)"), details);
+            Check("diagnosis enriched details/raw xml", details.Contains("Bugcheck Code: 0x00000124") &&
+                details.Contains("RAW EVENT XML (bounded - truncated)") &&
+                details.Contains("<System>raw</System>"), details);
+
+            DiagnosticEvent restart = NewTestEvent(41, "System", "Microsoft-Windows-Kernel-Power", "Critical",
+                local.AddMinutes(1), "The system has rebooted without cleanly shutting down first.");
+            restart.RecordId = 78;
+            List<DiagnosticEvent> list = new List<DiagnosticEvent> { primary, restart };
+            IncidentBuildResult built = IncidentBuilder.Build(list);
+            Incident incident = built.Incidents.Count > 0 ? built.Incidents[0] : null;
+            EventGroup group = new EventGroup();
+            group.Events.Add(primary);
+            group.Events.Add(restart);
+            string coverageSummary = "Coverage: 123 raw event-log record(s) examined; test summary line.";
+            string rich = DiagnosisText.BuildClipboard(group, primary, incident, coverageSummary);
+            Check("clipboard enriched sections", rich.Contains("Selected occurrence:") &&
+                rich.Contains("record 77") && rich.Contains("Occurrences (2):") &&
+                rich.Contains("< selected") && rich.Contains("INCIDENT TIMELINE") &&
+                incident != null && rich.Contains(incident.Title) &&
+                rich.Contains("COVERAGE & ROUTINE FILTER") && rich.Contains(coverageSummary) &&
+                rich.Contains("LIKELY CAUSE") && rich.Contains("RECOMMENDED FIXES") &&
+                rich.Contains("DUMP FILE") && rich.Contains(primary.DumpPath) &&
+                rich.Contains("WINDOWS EVENT DETAILS") && rich.Contains("STRUCTURED EVENT FIELDS") &&
+                rich.Contains("RAW EVENT XML (bounded - truncated)"), rich);
+            string richNoIncident = DiagnosisText.BuildClipboard(group, null, null, "");
+            Check("clipboard no incident fallback", richNoIncident.Contains("Selected occurrence:") &&
+                richNoIncident.Contains("This event is not part of a reconstructed crash/restart incident timeline.") &&
+                !richNoIncident.Contains("COVERAGE & ROUTINE FILTER"), richNoIncident);
+            string legacy = DiagnosisText.BuildClipboard(group);
+            Check("clipboard legacy format preserved", legacy.StartsWith("Event: ") &&
+                legacy.Contains("Source: ") && legacy.Contains("Occurrences:") &&
+                legacy.Contains("LIKELY CAUSE") && legacy.Contains("RECOMMENDED FIXES") &&
+                legacy.Contains("DUMP FILE") && legacy.Contains("WINDOWS EVENT DETAILS") &&
+                legacy.Contains("STRUCTURED EVENT FIELDS") && legacy.Contains(primary.Message), legacy);
         }
 
         static string Esc(string value)

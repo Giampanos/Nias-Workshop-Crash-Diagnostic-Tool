@@ -16,9 +16,9 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Nias Workshop")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nias Workshop")]
 [assembly: AssemblyProduct("Nias Workshop Diagnostic Tool")]
-[assembly: AssemblyVersion("1.4.34.0")]
-[assembly: AssemblyFileVersion("1.4.34.0")]
-[assembly: AssemblyInformationalVersion("1.4.34")]
+[assembly: AssemblyVersion("1.4.35.0")]
+[assembly: AssemblyFileVersion("1.4.35.0")]
+[assembly: AssemblyInformationalVersion("1.4.35")]
 
 namespace NiasDiagnostic
 {
@@ -34,6 +34,7 @@ namespace NiasDiagnostic
         {
             bool reportMode = false;
             bool json = false;
+            bool broad = false;
             bool help = false;
             bool applyUpdate = false;
             bool skipUpdateCheck = false;
@@ -86,6 +87,11 @@ namespace NiasDiagnostic
                             i += 2;
                         }
                     }
+                    else if (argument.Equals("--broad", StringComparison.OrdinalIgnoreCase) ||
+                        argument.Equals("/broad", StringComparison.OrdinalIgnoreCase))
+                    {
+                        broad = true;
+                    }
                     else if (argument.Equals("--no-update-check", StringComparison.OrdinalIgnoreCase))
                     {
                         skipUpdateCheck = true;
@@ -123,7 +129,7 @@ namespace NiasDiagnostic
                     PrintHelp();
                     return 0;
                 }
-                return RunReport(reportPath, days, json);
+                return RunReport(reportPath, days, json, broad);
             }
 
             InstallExceptionLogging();
@@ -218,7 +224,7 @@ namespace NiasDiagnostic
             }
         }
 
-        static int RunReport(string path, int days, bool json)
+        static int RunReport(string path, int days, bool json, bool broad)
         {
             try
             {
@@ -240,27 +246,53 @@ namespace NiasDiagnostic
                 string directory = Path.GetDirectoryName(fullPath);
                 if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
-                Console.WriteLine("Nias Workshop Diagnostic Tool: scanning the last " +
-                    days.ToString(CultureInfo.InvariantCulture) + " days...");
+                Console.WriteLine("Nias Workshop Diagnostic Tool: " + (broad ? "broad scanning" : "scanning") +
+                    " the last " + days.ToString(CultureInfo.InvariantCulture) + " days...");
                 string scanNote;
-                List<DiagnosticEvent> events = Scanner.ReadEvents(days * 1440, out scanNote);
-                string dumpNote;
-                events.AddRange(DumpProbe.CollectEvents(events, out dumpNote));
-                events = events.OrderByDescending(e => e.Time).ToList();
+                EventScanResult scanResult = Scanner.ReadEventsDetailed(days * 1440, broad, null, out scanNote);
+                scanResult.Coverage.RequestedRange = "last " + days.ToString(CultureInfo.InvariantCulture) + " days";
+                string dumpNote = "";
+                try
+                {
+                    List<DiagnosticEvent> dumps = DumpProbe.CollectEvents(scanResult.Events, out dumpNote);
+                    Scanner.RecordDumpProbe(scanResult.Coverage, dumps.Count, dumpNote);
+                    scanResult.Events.AddRange(dumps);
+                }
+                catch
+                {
+                    // Dump findings are optional; the report still covers the event logs.
+                }
                 if (!string.IsNullOrEmpty(dumpNote))
                     scanNote = string.IsNullOrEmpty(scanNote) ? dumpNote : scanNote + " " + dumpNote;
+                scanResult.Note = scanNote;
+                List<DiagnosticEvent> events = scanResult.Events.OrderByDescending(e => EventFacts.LocalTime(e)).ToList();
 
                 Dictionary<string, string> specifications = SystemInfoProbe.ReadAll();
                 bool elevated = AdminHelper.IsElevated();
+                string rangeName = "last " + days.ToString(CultureInfo.InvariantCulture) + " days";
+                ReportContext context = new ReportContext {
+                    Coverage = scanResult.Coverage,
+                    FilteredEvents = scanResult.Filtered,
+                    Source = scanResult.Coverage.Source,
+                    AppVersion = typeof(Program).Assembly.GetName().Version.ToString(3),
+                    BroadScan = broad
+                };
                 string content = json
-                    ? ReportBuilder.BuildJson(events, specifications, "last " + days + " days", elevated, scanNote)
-                    : ReportBuilder.Build(events, specifications, "last " + days + " days", elevated, scanNote);
+                    ? ReportBuilder.BuildJson(events, specifications, rangeName, elevated, scanNote, context)
+                    : ReportBuilder.Build(events, specifications, rangeName, elevated, scanNote, context);
 
                 File.WriteAllText(fullPath, content, new UTF8Encoding(true));
                 Console.WriteLine();
                 Console.WriteLine("Report written to: " + fullPath);
                 Console.WriteLine("Findings: " + Scanner.Group(events).Count +
                     " group(s) from " + events.Count + " event(s)" + (json ? " (JSON)" : ""));
+                IncidentBuildResult incidents = IncidentBuilder.Build(events);
+                Console.WriteLine("Incidents: " + incidents.Incidents.Count + " reconstructed" +
+                    " (overall confidence " + IncidentBuilder.ConfidenceDisplay(incidents.OverallConfidence) + ")");
+                Console.WriteLine("Coverage: " + scanResult.Coverage.RawEventsExamined + " raw event-log record(s), " +
+                    scanResult.Coverage.DiagnosticEventsKept + " diagnostic event(s) kept, " +
+                    scanResult.Coverage.RoutineEventsFiltered + " routine/non-diagnostic event(s) filtered" +
+                    (scanResult.Coverage.Truncated ? " (TRUNCATED)" : ""));
                 return 0;
             }
             catch (Exception ex)
@@ -278,6 +310,7 @@ namespace NiasDiagnostic
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\"                     Start the graphical app");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --report [path]     Scan and write a text report");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --days 90 --report  Scan a wider time window");
+            Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --broad --report     Broad scan (levels + optional channels)");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --json [--report path]  Write a JSON report");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --no-update-check   Start without checking GitHub");
             Console.WriteLine("  \"Nias Workshop Diagnostic Tool.exe\" --help              Show this help");

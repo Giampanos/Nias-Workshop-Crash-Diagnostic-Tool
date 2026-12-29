@@ -45,12 +45,13 @@ namespace NiasDiagnostic
         Panel BuildEventsPage()
         {
             TableLayoutPanel page = new TableLayoutPanel {
-                Dock = DockStyle.Fill, BackColor = Bg, ColumnCount = 1, RowCount = 5,
+                Dock = DockStyle.Fill, BackColor = Bg, ColumnCount = 1, RowCount = 6,
                 Padding = Padding.Empty, Margin = Padding.Empty
             };
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, elevated ? 0 : 38));
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
             page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             page.Controls.Add(BuildAdminBanner(), 0, 0);
@@ -105,11 +106,13 @@ namespace NiasDiagnostic
             rangeLabel.BringToFront();
             timeRange.BringToFront();
 
+            page.Controls.Add(BuildEventToolsRow(), 0, 3);
+
             categories = new FlowLayoutPanel {
                 Dock = DockStyle.Fill, BackColor = Bg, WrapContents = true,
                 AutoScroll = false, Padding = new Padding(0, 4, 0, 4)
             };
-            page.Controls.Add(categories, 0, 3);
+            page.Controls.Add(categories, 0, 4);
             foreach (string category in Categories)
             {
                 Button button = UiTheme.MakeButton(category, Card, Muted);
@@ -135,7 +138,7 @@ namespace NiasDiagnostic
                     body.SplitterDistance = Math.Min(708, body.Width - body.Panel2MinSize - body.SplitterWidth);
                 }
             };
-            page.Controls.Add(body, 0, 4);
+            page.Controls.Add(body, 0, 5);
             Panel listPanel = new Panel {
                 Dock = DockStyle.Fill, BackColor = Surface, Padding = new Padding(10),
                 BorderStyle = BorderStyle.FixedSingle
@@ -143,11 +146,12 @@ namespace NiasDiagnostic
             body.Panel1.Controls.Add(listPanel);
             Panel listHeading = new Panel { Dock = DockStyle.Top, Height = 34, BackColor = Surface };
             listPanel.Controls.Add(listHeading);
-            listHeading.Controls.Add(new Label {
-                Text = "RECENT INCIDENTS", Dock = DockStyle.Left, Width = 180, ForeColor = TextColor,
+            listHeadingLabel = new Label {
+                Text = "RECENT INCIDENTS", Dock = DockStyle.Left, Width = 230, ForeColor = TextColor,
                 BackColor = Surface, TextAlign = ContentAlignment.MiddleLeft,
-                Font = new Font("Segoe UI Semibold", 9F)
-            });
+                Font = new Font("Segoe UI Semibold", 9F), AutoEllipsis = true
+            };
+            listHeading.Controls.Add(listHeadingLabel);
             categoryCount = new Label {
                 Text = "0 found", Dock = DockStyle.Right, Width = 160, UseMnemonic = false,
                 ForeColor = Muted, BackColor = Surface, TextAlign = ContentAlignment.MiddleRight,
@@ -166,6 +170,83 @@ namespace NiasDiagnostic
             BuildDiagnosisPane(body.Panel2);
             UpdateCategoryButtons();
             return page;
+        }
+
+        // Search, search mode, broad-scan toggle and routine/filtered list toggle.
+        // Kept to one compact 40-pixel row so the minimum window size still fits.
+        Control BuildEventToolsRow()
+        {
+            FlowLayoutPanel row = new FlowLayoutPanel {
+                Dock = DockStyle.Fill, BackColor = Bg, WrapContents = false, AutoScroll = false,
+                FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 5, 0, 4),
+                Margin = Padding.Empty
+            };
+            Label searchLabel = new Label {
+                Text = "SEARCH", Width = 54, Height = 24, ForeColor = Muted, BackColor = Bg,
+                TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 7.5F),
+                Margin = new Padding(0, 1, 2, 0)
+            };
+            row.Controls.Add(searchLabel);
+            searchBox = new TextBox {
+                Width = 214, BackColor = Card, ForeColor = TextColor, BorderStyle = BorderStyle.FixedSingle,
+                Font = UiTheme.BodyFont, Margin = new Padding(0, 0, 6, 0)
+            };
+            searchBox.HandleCreated += delegate {
+                try { SendMessage(searchBox.Handle, EmSetCueBanner, new IntPtr(1), "Search events (words or substring)..."); }
+                catch { }
+            };
+            searchBox.TextChanged += delegate {
+                searchQuery = searchBox.Text ?? "";
+                OnFilterChanged();
+            };
+            row.Controls.Add(searchBox);
+
+            searchModeBox = new ComboBox {
+                DropDownStyle = ComboBoxStyle.DropDownList, Width = 96, BackColor = Card, ForeColor = TextColor,
+                FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 6, 0)
+            };
+            searchModeBox.Items.Add("Words");
+            searchModeBox.Items.Add("Substring");
+            searchModeBox.SelectedIndex = 0;
+            searchModeBox.SelectedIndexChanged += delegate {
+                searchMode = searchModeBox.SelectedIndex == 1 ? EventSearchMode.Substring : EventSearchMode.Words;
+                if (searchQuery.Trim().Length > 0) OnFilterChanged();
+            };
+            row.Controls.Add(searchModeBox);
+
+            broadScanCheck = new CheckBox {
+                Text = "Broad scan", Appearance = Appearance.Button, AutoSize = false, Width = 102, Height = 26,
+                FlatStyle = FlatStyle.Flat, BackColor = Card, ForeColor = Muted, TextAlign = ContentAlignment.MiddleCenter,
+                Font = UiTheme.ToolFont, Cursor = Cursors.Hand, Margin = new Padding(0, 0, 6, 0)
+            };
+            broadScanCheck.FlatAppearance.BorderColor = Stroke;
+            broadScanCheck.FlatAppearance.MouseOverBackColor = UiTheme.ButtonHover;
+            broadScanCheck.FlatAppearance.MouseDownBackColor = UiTheme.ButtonPressed;
+            broadScanCheck.CheckedChanged += delegate {
+                broadScan = broadScanCheck.Checked;
+                UpdateBroadScanLook();
+                if (suppressBroadChange) return;
+                settings.BroadScan = broadScan;
+                StartScan();
+            };
+            row.Controls.Add(broadScanCheck);
+            UpdateBroadScanLook();
+
+            routineButton = UiTheme.MakeButton("\u25B8 Routine/filtered  0", Card, Muted);
+            routineButton.AutoSize = true;
+            routineButton.Height = 26;
+            routineButton.Padding = new Padding(6, 0, 6, 0);
+            routineButton.Margin = new Padding(0, 0, 4, 0);
+            routineButton.Click += delegate { ToggleRoutine(); };
+            row.Controls.Add(routineButton);
+            UpdateRoutineButton();
+
+            hints = new ToolTip();
+            hints.SetToolTip(searchBox, "Filter the event list in-app. Words matches every term as a whole word; Substring matches the query as a phrase.");
+            hints.SetToolTip(searchModeBox, "Words: all terms must match as whole words. Substring: the exact query text must appear.");
+            hints.SetToolTip(broadScanCheck, "Also read System/Application Critical/Error/Warning events and optional diagnostic channels. Slower; coverage is accounted explicitly.");
+            hints.SetToolTip(routineButton, "Show or hide routine/non-diagnostic events hidden by the routine filter, with the reason for each.");
+            return row;
         }
 
         void AddMetric(Control parent, string key, string title, string initial, Action click)
@@ -200,10 +281,45 @@ namespace NiasDiagnostic
             metricValues[key] = value;
         }
 
+        void UpdateBroadScanLook()
+        {
+            if (broadScanCheck == null) return;
+            broadScanCheck.BackColor = broadScanCheck.Checked ? Accent : Card;
+            broadScanCheck.ForeColor = broadScanCheck.Checked ? UiTheme.SelectedText : Muted;
+        }
+
+        void UpdateRoutineButton()
+        {
+            if (routineButton == null) return;
+            int count = routineEvents == null ? 0 : routineEvents.Count;
+            routineButton.Text = (showRoutine ? "\u25BE " : "\u25B8 ") + "Routine/filtered  " +
+                count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            routineButton.BackColor = showRoutine ? Accent : Card;
+            routineButton.ForeColor = showRoutine ? UiTheme.SelectedText : Muted;
+            if (listHeadingLabel != null)
+                listHeadingLabel.Text = showRoutine ? "ROUTINE / FILTERED EVENTS" : "RECENT INCIDENTS";
+        }
+
+        void ToggleRoutine()
+        {
+            showRoutine = !showRoutine;
+            OnFilterChanged();
+        }
+
+        void OnFilterChanged()
+        {
+            selectedGroup = null;
+            ClearDiagnosis();
+            UpdateRoutineButton();
+            PopulateIncidents();
+            UpdateMetrics();
+        }
+
         void StartScan()
         {
             if (timeRange == null) return;
             TimeRangeOption range = TimeRanges.At(timeRange.SelectedIndex);
+            bool useBroad = broadScan;
             int request = ++scanRequest;
             CancelActiveScan();
             ScanJob job = new ScanJob();
@@ -211,28 +327,40 @@ namespace NiasDiagnostic
             scanning = true;
             scanButton.Enabled = true;
             scanButton.Text = "\u2715   Cancel scan";
-            scanStatus.Text = "Scanning Windows System and Application logs\u2026";
+            scanStatus.Text = useBroad
+                ? "Broad scanning Windows System, Application and optional diagnostic channels\u2026"
+                : "Scanning Windows System and Application logs\u2026";
             Task.Run(delegate
             {
                 string note = "";
-                List<DiagnosticEvent> found = null;
+                EventScanResult scanResult = null;
                 List<DiagnosticEvent> dumps = null;
                 string failure = null;
                 Func<bool> isCancelled = delegate { return job.Cancelled; };
-                try { found = Scanner.ReadEvents(range.Minutes, isCancelled, out note); }
+                try { scanResult = Scanner.ReadEventsDetailed(range.Minutes, useBroad, isCancelled, out note); }
                 catch (Exception ex) { failure = ex.Message; }
-                if (found != null && !job.Cancelled)
+                if (scanResult != null && !job.Cancelled)
                 {
+                    scanResult.Coverage.RequestedRange = "last " + range.Name;
+                    string dumpNote = "";
                     try
                     {
-                        string dumpNote;
-                        dumps = DumpProbe.CollectEvents(found, isCancelled, out dumpNote);
-                        if (!string.IsNullOrEmpty(dumpNote))
-                            note = string.IsNullOrEmpty(note) ? dumpNote : note + " " + dumpNote;
+                        dumps = DumpProbe.CollectEvents(scanResult.Events, isCancelled, out dumpNote);
                     }
                     catch
                     {
                         // Dump findings are optional and must not discard event results.
+                        dumps = null;
+                        dumpNote = "";
+                    }
+                    if (dumps != null && !job.Cancelled)
+                    {
+                        Scanner.RecordDumpProbe(scanResult.Coverage, dumps.Count, dumpNote);
+                        scanResult.Events.AddRange(dumps);
+                        string combined = note ?? "";
+                        if (!string.IsNullOrEmpty(dumpNote))
+                            combined = combined.Length == 0 ? dumpNote : combined + " " + dumpNote;
+                        scanResult.Note = combined;
                     }
                 }
                 SafeInvoke(delegate
@@ -241,16 +369,19 @@ namespace NiasDiagnostic
                     if (activeScan == job) activeScan = null;
                     scanning = false;
                     scanButton.Text = "\u27F3   Run diagnostics";
-                    if (found == null)
+                    if (scanResult == null)
                     {
                         scanStatus.Text = "Could not read the Windows event logs.";
                         MessageBox.Show(this, failure, "Event log scan failed",
                             MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
-                    if (dumps != null && dumps.Count > 0) found.AddRange(dumps);
-                    found = found.OrderByDescending(item => item.Time).ToList();
-                    ShowEvents(found, note, range.Name);
+                    scanResult.Events.Sort(delegate(DiagnosticEvent a, DiagnosticEvent b) {
+                        int byTime = EventFacts.LocalTime(b).CompareTo(EventFacts.LocalTime(a));
+                        if (byTime != 0) return byTime;
+                        return b.RecordId.CompareTo(a.RecordId);
+                    });
+                    ShowEvents(scanResult, range.Name);
                 });
             });
         }
@@ -279,14 +410,20 @@ namespace NiasDiagnostic
             catch (InvalidOperationException) { }
         }
 
-        void ShowEvents(List<DiagnosticEvent> found, string note, string range)
+        void ShowEvents(EventScanResult result, string range)
         {
-            events = found;
-            scanNote = note;
-            scanRange = range;
+            if (result == null) return;
+            events = result.Events ?? new List<DiagnosticEvent>();
+            routineEvents = result.Filtered ?? new List<DiagnosticEvent>();
+            scanCoverage = result.Coverage ?? new ScanCoverage();
+            scanNote = result.Note ?? "";
+            scanRange = range ?? "";
             selectedGroup = null;
+            incidentResult = IncidentBuilder.Build(events);
+            selectedOccurrences.Clear();
             ClearDiagnosis();
             UpdateCategoryButtons();
+            UpdateRoutineButton();
             PopulateIncidents();
             UpdateMetrics();
             if (activePage == "report") RefreshReport();
@@ -296,20 +433,36 @@ namespace NiasDiagnostic
         {
             activeCategory = category;
             errorOnly = errors;
-            selectedGroup = null;
-            ClearDiagnosis();
-            UpdateCategoryButtons();
-            PopulateIncidents();
-            UpdateMetrics();
+            OnFilterChanged();
+        }
+
+        // Appends the in-app search predicate shared by the normal and routine views.
+        IEnumerable<DiagnosticEvent> ApplySearch(IEnumerable<DiagnosticEvent> query)
+        {
+            string trimmed = (searchQuery ?? "").Trim();
+            if (trimmed.Length == 0) return query;
+            return query.Where(item => EventSearch.Matches(item, trimmed, searchMode));
         }
 
         List<DiagnosticEvent> FilteredEvents()
         {
-            IEnumerable<DiagnosticEvent> query = events;
+            IEnumerable<DiagnosticEvent> query = events ?? new List<DiagnosticEvent>();
             if (activeCategory != "All Events")
                 query = query.Where(item => item.Category == activeCategory);
             if (errorOnly)
                 query = query.Where(item => Scanner.IsErrorLevel(item.Level) || item.BugCheck != 0);
+            query = ApplySearch(query);
+            return query.ToList();
+        }
+
+        List<DiagnosticEvent> FilteredRoutineEvents()
+        {
+            IEnumerable<DiagnosticEvent> query = routineEvents ?? new List<DiagnosticEvent>();
+            if (activeCategory != "All Events")
+                query = query.Where(item => item.Category == activeCategory);
+            if (errorOnly)
+                query = query.Where(item => Scanner.IsErrorLevel(item.Level) || item.BugCheck != 0);
+            query = ApplySearch(query);
             return query.ToList();
         }
 
@@ -331,19 +484,36 @@ namespace NiasDiagnostic
             incidentList.SuspendLayout();
             incidentList.Controls.Clear();
             incidentTiles.Clear();
-            List<DiagnosticEvent> chosen = FilteredEvents();
+            List<DiagnosticEvent> chosen = showRoutine ? FilteredRoutineEvents() : FilteredEvents();
             visibleGroups = Scanner.Group(chosen);
             if (selectedGroup != null && !visibleGroups.Any(g =>
                 Object.ReferenceEquals(g.Latest, selectedGroup.Latest)))
                 selectedGroup = null;
 
             int width = Math.Max(300, incidentList.ClientSize.Width - 30);
+            bool hasSearch = (searchQuery ?? "").Trim().Length > 0;
             if (visibleGroups.Count == 0)
             {
+                string emptyText;
+                if (showRoutine)
+                {
+                    emptyText = "No routine/non-diagnostic events match this view.\r\n" +
+                        (routineEvents.Count == 0
+                            ? "Nothing was hidden by the routine filter in this scan."
+                            : "Try clearing the search text, the search mode, or the category filter.");
+                }
+                else if (hasSearch)
+                {
+                    emptyText = "No diagnostic events match \"" + searchQuery.Trim() + "\".\r\n" +
+                        "Try different words, switch to Substring, or clear the search box.";
+                }
+                else
+                {
+                    emptyText = "No matching events were found in this window.\r\n" +
+                        "Try a wider time range or a different category.";
+                }
                 Label empty = new Label {
-                    Text = "No matching events were found in this window.\r\n" +
-                        "Try a wider time range or a different category.",
-                    Width = width, Height = 78, UseMnemonic = false, ForeColor = Muted, BackColor = Surface,
+                    Text = emptyText, Width = width, Height = 84, UseMnemonic = false, ForeColor = Muted, BackColor = Surface,
                     TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 12, 6, 6)
                 };
                 incidentList.Controls.Add(empty);
@@ -354,8 +524,9 @@ namespace NiasDiagnostic
                 bool selected = selectedGroup != null &&
                     Object.ReferenceEquals(group.Latest, selectedGroup.Latest);
                 Color tileBack = selected ? UiTheme.SelectedBg : Card;
+                int tileHeight = showRoutine ? 102 : 78;
                 Panel tile = new Panel {
-                    Width = width, Height = 78, BackColor = tileBack,
+                    Width = width, Height = tileHeight, BackColor = tileBack,
                     Margin = new Padding(1, 3, 5, 3), Cursor = Cursors.Hand
                 };
                 tile.Paint += delegate(object sender, PaintEventArgs args) {
@@ -365,11 +536,12 @@ namespace NiasDiagnostic
                         args.Graphics.DrawRectangle(pen, 0, 0, tile.Width - 1, tile.Height - 1);
                 };
                 Panel stripe = new Panel {
-                    Dock = DockStyle.Left, Width = 3, BackColor = UiTheme.SeverityColor(e.Level)
+                    Dock = DockStyle.Left, Width = 3,
+                    BackColor = showRoutine ? Amber : UiTheme.SeverityColor(EventSeverity.Effective(e))
                 };
                 tile.Controls.Add(stripe);
-                string date = e.Time == DateTime.MinValue ? "date unavailable" :
-                    Guidance.FormatDate(e.Time, false);
+                string date = EventFacts.LocalTime(e) == DateTime.MinValue ? "date unavailable" :
+                    Guidance.FormatDate(EventFacts.LocalTime(e), false);
                 Label title = new Label {
                     Text = e.Title + " - " + date, Location = new Point(15, 10), Size = new Size(width - 30, 23),
                     ForeColor = TextColor, BackColor = tileBack, Font = new Font("Segoe UI Semibold", 9.5F),
@@ -378,23 +550,52 @@ namespace NiasDiagnostic
                 tile.Controls.Add(title);
                 Label detail = new Label {
                     Text = e.Provider + "  \u00B7  " + (e.Log == "Dump" ? "Crash dump" : "Event " + e.Id) +
-                        "  \u00B7  " + group.Events.Count + " occurrence(s)",
+                        "  \u00B7  " + group.Events.Count +
+                        (showRoutine ? " filtered occurrence(s)" : " occurrence(s)"),
                     Location = new Point(15, 39), Size = new Size(width - 30, 21),
                     ForeColor = Muted, BackColor = tileBack, Font = new Font("Segoe UI", 8.3F),
                     AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand, Tag = "detail"
                 };
                 tile.Controls.Add(detail);
+                if (showRoutine)
+                {
+                    string code = string.IsNullOrEmpty(e.RoutineReasonCode) ? "filtered" : e.RoutineReasonCode;
+                    Label reason = new Label {
+                        Text = "Hidden by routine filter [" + code + "]: " + (e.RoutineReason ?? ""),
+                        Location = new Point(15, 62), Size = new Size(width - 30, 34),
+                        ForeColor = Amber, BackColor = tileBack, Font = new Font("Segoe UI", 8F),
+                        AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand, Tag = "reason"
+                    };
+                    tile.Controls.Add(reason);
+                    if (hints != null) hints.SetToolTip(reason, reason.Text);
+                }
                 BindIncidentClick(tile, group);
                 incidentList.Controls.Add(tile);
                 incidentTiles[e] = tile;
             }
             LayoutIncidentTiles();
-            categoryCount.Text = activeCategory == "All Events"
-                ? visibleGroups.Count + " types \u00B7 " + chosen.Count + " events"
-                : chosen.Count + " found";
-            string status = errorOnly
-                ? "Error-level events  /  " + chosen.Count + " matching event(s)"
-                : activeCategory + "  /  " + chosen.Count + " matching event(s)  /  Newest first";
+            if (showRoutine)
+            {
+                categoryCount.Text = activeCategory == "All Events"
+                    ? visibleGroups.Count + " types \u00B7 " + chosen.Count + " filtered"
+                    : chosen.Count + " filtered";
+            }
+            else
+            {
+                categoryCount.Text = activeCategory == "All Events"
+                    ? visibleGroups.Count + " types \u00B7 " + chosen.Count + " events"
+                    : chosen.Count + " found";
+            }
+            string status;
+            if (showRoutine)
+                status = "Routine/filtered view  /  " + chosen.Count + " hidden event(s) with reasons";
+            else if (errorOnly)
+                status = "Error-level events  /  " + chosen.Count + " matching event(s)";
+            else
+                status = activeCategory + "  /  " + chosen.Count + " matching event(s)  /  Newest first";
+            if (hasSearch)
+                status += "  /  Search: \"" + searchQuery.Trim() + "\" (" +
+                    (searchMode == EventSearchMode.Substring ? "substring" : "words") + ")";
             if (!string.IsNullOrEmpty(scanNote)) status += "  /  " + scanNote;
             scanStatus.Text = status;
             incidentList.ResumeLayout();
@@ -410,7 +611,8 @@ namespace NiasDiagnostic
                 foreach (Control child in tile.Controls)
                 {
                     if (child.Tag == null) continue;
-                    if (Convert.ToString(child.Tag) == "title" || Convert.ToString(child.Tag) == "detail")
+                    string tag = Convert.ToString(child.Tag);
+                    if (tag == "title" || tag == "detail" || tag == "reason")
                         child.Width = width - 30;
                 }
                 tile.Invalidate();
@@ -453,10 +655,10 @@ namespace NiasDiagnostic
             scanStatus.Text = "Reading " + Path.GetFileName(path) + "\u2026";
             Task.Run(delegate
             {
+                EventScanResult loaded = null;
                 string note = "";
-                List<DiagnosticEvent> loaded = null;
-                try { loaded = EventLogImporter.ReadFile(path, out note); }
-                catch (Exception ex) { note = ex.Message; }
+                try { loaded = EventLogImporter.ReadFileDetailed(path, out note); }
+                catch (Exception ex) { note = ex.Message; loaded = null; }
                 SafeInvoke(delegate
                 {
                     if (request != scanRequest) return;
@@ -467,7 +669,7 @@ namespace NiasDiagnostic
                             MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
-                    if (loaded.Count == 0)
+                    if (loaded.Events.Count == 0)
                     {
                         scanStatus.Text = note;
                         MessageBox.Show(this, string.IsNullOrEmpty(note)
@@ -475,7 +677,12 @@ namespace NiasDiagnostic
                             "Event log import", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return;
                     }
-                    ShowEvents(loaded, note, "imported from " + Path.GetFileName(path));
+                    loaded.Events.Sort(delegate(DiagnosticEvent a, DiagnosticEvent b) {
+                        int byTime = EventFacts.LocalTime(b).CompareTo(EventFacts.LocalTime(a));
+                        if (byTime != 0) return byTime;
+                        return b.RecordId.CompareTo(a.RecordId);
+                    });
+                    ShowEvents(loaded, "imported from " + Path.GetFileName(path));
                 });
             });
         }

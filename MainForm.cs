@@ -13,6 +13,10 @@ namespace NiasDiagnostic
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, string lParam);
+        const int EmSetCueBanner = 0x1501;
+
         static readonly Color Bg = UiTheme.Bg;
         static readonly Color Surface = UiTheme.Surface;
         static readonly Color Card = UiTheme.Card;
@@ -41,29 +45,43 @@ namespace NiasDiagnostic
         readonly bool skipUpdateCheck;
         bool startupUpdateStarted;
         List<DiagnosticEvent> events = new List<DiagnosticEvent>();
+        List<DiagnosticEvent> routineEvents = new List<DiagnosticEvent>();
         List<EventGroup> visibleGroups = new List<EventGroup>();
+        List<DiagnosticEvent> selectedOccurrences = new List<DiagnosticEvent>();
         EventGroup selectedGroup;
         Dictionary<string, string> systemInfo;
         ScanJob activeScan;
+        ScanCoverage scanCoverage = new ScanCoverage();
+        IncidentBuildResult incidentResult = new IncidentBuildResult();
         int scanRequest;
         bool scanning;
         bool errorOnly;
+        bool showRoutine;
+        bool broadScan;
         bool suppressRangeChange;
+        bool suppressBroadChange;
+        bool suppressOccurrenceChange;
         bool specsLoading;
         string scanNote = "";
         string scanRange = "";
+        string searchQuery = "";
+        EventSearchMode searchMode = EventSearchMode.Words;
         string activePage = "events";
         string activeCategory = "All Events";
 
-        Label pageTitle, pageSubtitle, scanStatus, reportStatus, categoryCount;
+        Label pageTitle, pageSubtitle, scanStatus, reportStatus, categoryCount, listHeadingLabel;
         TextBox diagnosisTitle, diagnosisCause, diagnosisFixes, diagnosisDates, diagnosisDetails;
-        Button scanButton, copyGuideButton, searchDriverButton, searchFailureButton;
-        ComboBox timeRange;
+        TextBox diagnosisTimeline, diagnosisCoverage;
+        TextBox searchBox;
+        Button scanButton, copyGuideButton, searchDriverButton, searchFailureButton, routineButton;
+        CheckBox broadScanCheck;
+        ComboBox timeRange, searchModeBox, occurrenceSelect;
         FlowLayoutPanel incidentList, categories, diagnosisContent, diagnosisSearchRow;
         Panel diagnosisScroll;
         TextBox reportPreview;
         Panel specifications, specificationsCards;
         Label specificationsStatus;
+        ToolTip hints;
 
         public MainForm() : this(false)
         {
@@ -119,6 +137,7 @@ namespace NiasDiagnostic
                 CancelActiveScan();
                 scanRequest++;
                 settings.RangeIndex = timeRange == null ? TimeRanges.DefaultIndex : timeRange.SelectedIndex;
+                settings.BroadScan = broadScan;
                 settings.Save();
             };
             Shown += delegate
@@ -136,6 +155,13 @@ namespace NiasDiagnostic
             suppressRangeChange = true;
             timeRange.SelectedIndex = index;
             suppressRangeChange = false;
+            broadScan = settings.BroadScan;
+            if (broadScanCheck != null)
+            {
+                suppressBroadChange = true;
+                broadScanCheck.Checked = broadScan;
+                suppressBroadChange = false;
+            }
 
             // Open as a large centered window covering about 80% of the screen.
             Rectangle area = Screen.PrimaryScreen.WorkingArea;

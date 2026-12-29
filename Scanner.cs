@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
 
 namespace NiasDiagnostic
 {
@@ -27,6 +28,15 @@ namespace NiasDiagnostic
 
         static readonly int[] StorageEventIds = { 7, 11, 15, 51, 55, 98, 129, 140, 153 };
 
+        // Optional channels read only when the user enables the broad scan.
+        static readonly string[] ExtendedChannels = {
+            "Setup",
+            "Microsoft-Windows-Kernel-Boot/Operational",
+            "Microsoft-Windows-Kernel-PnP/Configuration",
+            "Microsoft-Windows-Storage-Storport/Operational",
+            "Microsoft-Windows-Ntfs/Operational"
+        };
+
         static readonly string[] StorageKeywords = {
             "disk", "nvme", "storport", "storage", "ntfs", "volume"
         };
@@ -36,6 +46,17 @@ namespace NiasDiagnostic
             @"\s*[:=]?\s*(0x[0-9A-Fa-f]{1,8}|\d{1,10})",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
         static readonly Regex HexToken = new Regex("0x[0-9A-Fa-f]{1,16}", RegexOptions.Compiled);
+
+        const int BatchSize = 16;
+        const int PerQueryCap = 2500;
+        const int FallbackDataCap = 32;
+
+        sealed class ScanState
+        {
+            public readonly EventScanResult Result = new EventScanResult();
+            public readonly HashSet<string> Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly List<string> Problems = new List<string>();
+        }
 
         public static List<DiagnosticEvent> ReadEvents(int minutes)
         {
@@ -50,14 +71,54 @@ namespace NiasDiagnostic
 
         public static List<DiagnosticEvent> ReadEvents(int minutes, Func<bool> cancelled, out string note)
         {
-            List<DiagnosticEvent> result = new List<DiagnosticEvent>();
-            List<string> problems = new List<string>();
-            ReadLog("System", SystemEventIds, minutes, cancelled, result, problems);
+            return ReadEventsDetailed(minutes, false, cancelled, out note).Events;
+        }
+
+        public static EventScanResult ReadEventsDetailed(int minutes, bool broadScan,
+            Func<bool> cancelled, out string note)
+        {
+            ScanState state = new ScanState();
+            ScanCoverage coverage = state.Result.Coverage;
+            coverage.Source = broadScan
+                ? "Live Windows event logs (broad scan)"
+                : "Live Windows event logs";
+            coverage.Mode = broadScan
+                ? "Broad scan: System + Application critical/error/warning and high-signal IDs, plus optional diagnostic channels (Critical/Error/Warning levels)"
+                : "Standard scan: System + Application high-signal event IDs";
+            coverage.RequestedMinutes = minutes;
+            coverage.BroadScan = broadScan;
+            coverage.StartedUtc = DateTime.UtcNow;
+
+            ReadLog("System", SystemEventIds, minutes, "High-signal IDs", false, state, cancelled);
             if (!IsCancelled(cancelled))
-                ReadLog("Application", ApplicationEventIds, minutes, cancelled, result, problems);
-            note = string.Join(" ", problems.ToArray());
-            if (IsCancelled(cancelled)) return result;
-            return result.OrderByDescending(e => e.Time).ToList();
+                ReadLog("Application", ApplicationEventIds, minutes, "High-signal IDs", false, state, cancelled);
+
+            if (broadScan && !IsCancelled(cancelled))
+            {
+                string levelXpath = BuildLevelXPath(minutes);
+                ReadQuery("System", levelXpath, "Critical/Error/Warning levels", false, state, cancelled);
+                if (!IsCancelled(cancelled))
+                    ReadQuery("Application", levelXpath, "Critical/Error/Warning levels", false, state, cancelled);
+                for (int i = 0; i < ExtendedChannels.Length && !IsCancelled(cancelled); i++)
+                    ReadQuery(ExtendedChannels[i], levelXpath, "Critical/Error/Warning levels", true, state, cancelled);
+            }
+
+            coverage.CompletedUtc = DateTime.UtcNow;
+            note = string.Join(" ", state.Problems.ToArray());
+            if (IsCancelled(cancelled))
+                coverage.AddNote("Scan was cancelled before completion.");
+            state.Result.Note = note;
+            state.Result.Events.Sort(delegate(DiagnosticEvent a, DiagnosticEvent b) {
+                int byTime = b.Time.CompareTo(a.Time);
+                if (byTime != 0) return byTime;
+                return b.RecordId.CompareTo(a.RecordId);
+            });
+            state.Result.Filtered.Sort(delegate(DiagnosticEvent a, DiagnosticEvent b) {
+                int byTime = b.Time.CompareTo(a.Time);
+                if (byTime != 0) return byTime;
+                return b.RecordId.CompareTo(a.RecordId);
+            });
+            return state.Result;
         }
 
         static bool IsCancelled(Func<bool> cancelled)
@@ -65,64 +126,153 @@ namespace NiasDiagnostic
             return cancelled != null && cancelled();
         }
 
-        static void ReadLog(string logName, int[] ids, int minutes, Func<bool> cancelled,
-            List<DiagnosticEvent> result, List<string> problems)
+        static string BuildLevelXPath(int minutes)
         {
-            // Windows caps the number of EventID terms in one XPath query, so read
-            // the list in small batches and merge them.
-            const int batchSize = 16;
-            for (int offset = 0; offset < ids.Length && !IsCancelled(cancelled); offset += batchSize)
-            {
-                int count = Math.Min(batchSize, ids.Length - offset);
-                int[] batch = new int[count];
-                Array.Copy(ids, offset, batch, 0, count);
-                ReadLogBatch(logName, batch, minutes, cancelled, result, problems);
-            }
+            return "*[System[TimeCreated[timediff(@SystemTime) <= " +
+                (minutes * 60000L).ToString(CultureInfo.InvariantCulture) +
+                "] and (Level=1 or Level=2 or Level=3)]]";
         }
 
-        static void ReadLogBatch(string logName, int[] ids, int minutes, Func<bool> cancelled,
-            List<DiagnosticEvent> result, List<string> problems)
+        static void ReadLog(string logName, int[] ids, int minutes, string scope, bool optionalChannel,
+            ScanState state, Func<bool> cancelled)
         {
-            try
+            // Windows caps the number of EventID terms in one XPath query, so read
+            // the list in small batches and merge them (deduplicating by record ID).
+            for (int offset = 0; offset < ids.Length && !IsCancelled(cancelled); offset += BatchSize)
             {
-                string idFilter = string.Join(" or ", ids.Select(id =>
+                int count = Math.Min(BatchSize, ids.Length - offset);
+                int[] batch = new int[count];
+                Array.Copy(ids, offset, batch, 0, count);
+                string idFilter = string.Join(" or ", batch.Select(id =>
                     "EventID=" + id.ToString(CultureInfo.InvariantCulture)).ToArray());
                 string xpath = "*[System[TimeCreated[timediff(@SystemTime) <= " +
                     (minutes * 60000L).ToString(CultureInfo.InvariantCulture) +
                     "] and (" + idFilter + ")]]";
+                ReadQuery(logName, xpath, scope, optionalChannel, state, cancelled);
+            }
+        }
+
+        static ChannelCoverage GetChannelCoverage(ScanCoverage coverage, string logName, string scope)
+        {
+            for (int i = 0; i < coverage.Channels.Count; i++)
+            {
+                ChannelCoverage existing = coverage.Channels[i];
+                if (string.Equals(existing.Channel, logName, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(existing.Scope, scope, StringComparison.OrdinalIgnoreCase))
+                    return existing;
+            }
+            ChannelCoverage added = new ChannelCoverage {
+                Channel = logName, Scope = scope, Status = "Read"
+            };
+            coverage.Channels.Add(added);
+            return added;
+        }
+
+        static void ReadQuery(string logName, string xpath, string scope, bool optionalChannel,
+            ScanState state, Func<bool> cancelled)
+        {
+            ScanCoverage coverage = state.Result.Coverage;
+            ChannelCoverage channel = GetChannelCoverage(coverage, logName, scope);
+            try
+            {
                 EventLogQuery query = new EventLogQuery(logName, PathType.LogName, xpath);
                 using (EventLogReader reader = new EventLogReader(query))
                 {
+                    int fetched = 0;
                     EventRecord record;
-                    int read = 0;
-                    while (!IsCancelled(cancelled) && read < 2500 &&
+                    while (!IsCancelled(cancelled) && fetched < PerQueryCap &&
                         (record = reader.ReadEvent()) != null)
                     {
-                        read++;
+                        fetched++;
                         using (record)
                         {
-                            DiagnosticEvent item = CreateFromRecord(record, logName);
-                            ApplyBugCheck(item);
-                            if (SkipNoise(item)) continue;
-                            item.Category = Category(item);
-                            item.Title = Title(item);
-                            result.Add(item);
+                            DiagnosticEvent item = CreateFromRecord(record, logName, coverage.Source);
+                            string identity = EventIdentity(item);
+                            if (!state.Seen.Add(identity)) continue;
+                            coverage.RawEventsExamined++;
+                            channel.RawEvents++;
+                            string reasonCode, reason;
+                            if (!FinishLiveEvent(item, out reasonCode, out reason))
+                            {
+                                state.Result.Filtered.Add(item);
+                                coverage.CountFiltered(reasonCode, reason);
+                                channel.RoutineFiltered++;
+                            }
+                            else
+                            {
+                                state.Result.Events.Add(item);
+                                coverage.DiagnosticEventsKept++;
+                                channel.Kept++;
+                            }
                         }
                     }
+                    if (!IsCancelled(cancelled) && fetched >= PerQueryCap)
+                    {
+                        // Peek once to distinguish "exactly at the cap" from actual truncation.
+                        EventRecord extra = reader.ReadEvent();
+                        if (extra != null)
+                        {
+                            using (extra) { }
+                            channel.Truncated = true;
+                            coverage.Truncated = true;
+                            coverage.AddNote(logName + " (" + scope + ") reached the " +
+                                PerQueryCap.ToString(CultureInfo.InvariantCulture) +
+                                "-event per-query cap; older matching events may be missing.");
+                        }
+                    }
+                }
+                if (channel.RawEvents == 0)
+                {
+                    channel.Status = "Read";
+                    channel.Note = "No matching events in the selected window.";
+                }
+                else
+                {
+                    channel.Status = "Read";
                 }
             }
             catch (UnauthorizedAccessException)
             {
-                AddProblem(problems, "Access to the " + logName + " log was denied.");
+                string text = "Access to the " + logName + " log was denied.";
+                channel.Status = "Access denied";
+                channel.Note = text;
+                AddProblem(state.Problems, text);
+                coverage.AddAccessIssue(text);
             }
             catch (EventLogNotFoundException)
             {
-                AddProblem(problems, "The " + logName + " log was not found.");
+                if (optionalChannel)
+                {
+                    channel.Status = "Not present";
+                    channel.Note = "Optional channel was not found; skipped.";
+                }
+                else
+                {
+                    string text = "The " + logName + " log was not found.";
+                    channel.Status = "Not found";
+                    channel.Note = text;
+                    AddProblem(state.Problems, text);
+                    coverage.AddAccessIssue(text);
+                }
             }
             catch (Exception ex)
             {
-                AddProblem(problems, "The " + logName + " log could not be read: " + ex.Message);
+                string text = "The " + logName + " log could not be read: " + ex.Message;
+                channel.Status = optionalChannel ? "Unavailable" : "Error";
+                channel.Note = text;
+                AddProblem(state.Problems, text);
+                coverage.AddAccessIssue(text);
             }
+        }
+
+        static string EventIdentity(DiagnosticEvent item)
+        {
+            if (item.RecordId > 0)
+                return (item.Log ?? "") + "|" + item.RecordId.ToString(CultureInfo.InvariantCulture);
+            return (item.Log ?? "") + "|" + (item.Provider ?? "") + "|" +
+                item.Id.ToString(CultureInfo.InvariantCulture) + "|" +
+                item.TimeUtc.Ticks.ToString(CultureInfo.InvariantCulture) + "|" +
+                (item.Message ?? "");
         }
 
         static void AddProblem(List<string> problems, string text)
@@ -130,44 +280,129 @@ namespace NiasDiagnostic
             if (!problems.Contains(text)) problems.Add(text);
         }
 
+        // Finishes a live event: bug-check parsing, canonical severity, routine
+        // rules, category/title and dump-path extraction. Returns false when the
+        // event is filtered (the caller records the returned reason).
+        public static bool FinishLiveEvent(DiagnosticEvent item, out string reasonCode, out string reason)
+        {
+            return PrepareEvent(item, out reasonCode, out reason);
+        }
+
         // Builds a DiagnosticEvent from a live record, including labelled fields
         // read from the event XML. Imported .evtx files use the same path.
         public static DiagnosticEvent CreateFromRecord(EventRecord record, string defaultLog)
         {
+            return CreateFromRecord(record, defaultLog, "Live Windows event log");
+        }
+
+        public static DiagnosticEvent CreateFromRecord(EventRecord record, string defaultLog, string source)
+        {
             DiagnosticEvent item = new DiagnosticEvent();
-            item.Log = string.IsNullOrEmpty(defaultLog)
+            string fallbackLog = string.IsNullOrEmpty(defaultLog)
                 ? (record.LogName ?? "Imported") : defaultLog;
-            item.Id = record.Id;
+            item.Log = fallbackLog;
             item.Provider = record.ProviderName ?? "Windows";
+            item.Id = record.Id;
             item.Level = record.LevelDisplayName ?? "Information";
-            item.Time = record.TimeCreated.HasValue
-                ? record.TimeCreated.Value.ToLocalTime() : DateTime.MinValue;
-            try { item.Message = record.FormatDescription() ?? ""; }
-            catch { item.Message = ""; }
-            string xml = null;
-            try { xml = record.ToXml(); }
-            catch { }
+            item.Severity = EventSeverity.Normalize(item.Level);
+            item.Source = string.IsNullOrEmpty(source) ? "Live Windows event log" : source;
+            if (record.TimeCreated.HasValue)
+            {
+                item.Time = record.TimeCreated.Value.ToLocalTime();
+                item.TimeUtc = DateTime.SpecifyKind(record.TimeCreated.Value.ToUniversalTime(), DateTimeKind.Utc);
+            }
+            try { if (record.RecordId.HasValue) item.RecordId = record.RecordId.Value; } catch { }
+            try { if (record.ProcessId.HasValue) item.ProcessId = record.ProcessId.Value; } catch { }
+            try { if (record.ThreadId.HasValue) item.ThreadId = record.ThreadId.Value; } catch { }
+            try { if (record.UserId != null) item.UserSid = record.UserId.Value; } catch { }
+            try { if (record.ActivityId.HasValue) item.ActivityId = record.ActivityId.Value.ToString(); } catch { }
             try
             {
-                foreach (EventProperty property in record.Properties)
-                {
-                    object value = property.Value;
-                    if (value is byte[])
-                    {
-                        byte[] bytes = (byte[])value;
-                        StringBuilder hex = new StringBuilder(bytes.Length * 2);
-                        for (int i = 0; i < bytes.Length; i++)
-                            hex.Append(bytes[i].ToString("X2", CultureInfo.InvariantCulture));
-                        item.Data.Add(hex.ToString());
-                    }
-                    else if (value != null)
-                    {
-                        item.Data.Add(Convert.ToString(value, CultureInfo.InvariantCulture));
-                    }
-                    if (item.Data.Count >= 32) break;
-                }
+                if (record.Keywords.HasValue)
+                    item.Keywords = "0x" + ((ulong)record.Keywords.Value).ToString("X", CultureInfo.InvariantCulture);
             }
             catch { }
+            try { if (record.Task.HasValue) item.Task = record.Task.Value.ToString(CultureInfo.InvariantCulture); } catch { }
+            try { if (record.Opcode.HasValue) item.Opcode = record.Opcode.Value.ToString(); } catch { }
+            try { if (record.Version.HasValue) item.Version = record.Version.Value.ToString(CultureInfo.InvariantCulture); } catch { }
+
+            string xml = null;
+            try { xml = record.ToXml(); } catch { xml = null; }
+            bool filledFromXml = false;
+            if (!string.IsNullOrEmpty(xml))
+            {
+                try
+                {
+                    XmlDocument document = new XmlDocument();
+                    document.XmlResolver = null;
+                    document.LoadXml(xml);
+                    XmlElement root = document.DocumentElement;
+                    if (root != null && root.LocalName == "Event")
+                        filledFromXml = EventLogImporter.FillFromElement(item, root, fallbackLog, false);
+                }
+                catch
+                {
+                    filledFromXml = false;
+                }
+            }
+
+            if (!filledFromXml)
+            {
+                // The reader's typed properties are the fallback when ToXml fails.
+                string rawXml = EventLogImporter.BoundRawXml(xml);
+                item.RawXml = rawXml;
+                item.RawXmlTruncated = !string.IsNullOrEmpty(xml) && rawXml.Length < xml.Length;
+                try
+                {
+                    foreach (EventProperty property in record.Properties)
+                    {
+                        object value = property.Value;
+                        if (value is byte[])
+                        {
+                            byte[] bytes = (byte[])value;
+                            StringBuilder hex = new StringBuilder(bytes.Length * 2);
+                            for (int i = 0; i < bytes.Length; i++)
+                                hex.Append(bytes[i].ToString("X2", CultureInfo.InvariantCulture));
+                            item.Data.Add(hex.ToString());
+                        }
+                        else if (value != null)
+                        {
+                            string text = Convert.ToString(value, CultureInfo.InvariantCulture);
+                            item.Data.Add(text);
+                            item.StructuredFields.Add(new StructuredField("Data[" + (item.Data.Count - 1) + "]", text));
+                        }
+                        if (item.Data.Count >= FallbackDataCap) break;
+                    }
+                }
+                catch { }
+            }
+
+            if (string.IsNullOrEmpty(item.Provider)) item.Provider = record.ProviderName ?? "Windows";
+            if (item.Id == 0) item.Id = record.Id;
+            if (string.IsNullOrEmpty(item.Level)) item.Level = record.LevelDisplayName ?? "Information";
+            if (item.Time == DateTime.MinValue && record.TimeCreated.HasValue)
+            {
+                item.Time = record.TimeCreated.Value.ToLocalTime();
+                item.TimeUtc = DateTime.SpecifyKind(record.TimeCreated.Value.ToUniversalTime(), DateTimeKind.Utc);
+            }
+            if (item.RecordId == 0)
+            {
+                try { if (record.RecordId.HasValue) item.RecordId = record.RecordId.Value; } catch { }
+            }
+            if (string.IsNullOrEmpty(item.Severity) || item.Severity == EventSeverity.Unknown)
+                item.Severity = EventSeverity.Normalize(item.Level);
+
+            string description = "";
+            try { description = record.FormatDescription() ?? ""; } catch { description = ""; }
+            if (!string.IsNullOrEmpty(description))
+                item.Message = EventLogImporter.NormalizeMessageText(description);
+            else if (string.IsNullOrEmpty(item.Message) || !filledFromXml ||
+                item.Message.StartsWith((item.Provider ?? "") + " (event ", StringComparison.Ordinal))
+            {
+                string providerMessage;
+                if (ProviderMessageFormatter.TryFormat(item.Provider, item.Id, item.Data, out providerMessage))
+                    item.Message = EventLogImporter.NormalizeMessageText(providerMessage);
+            }
             if (string.IsNullOrEmpty(item.Message))
                 item.Message = FallbackMessage(item);
             try { item.Details = EventLogImporter.BuildDetails(item, xml); }
@@ -176,15 +411,72 @@ namespace NiasDiagnostic
         }
 
         // Finishes classification for an event read from an exported log file.
-        // Returns false for routine noise or events that are not diagnostic.
+        // Returns false for routine/non-diagnostic events; reasonCode/reason explain
+        // why when false.
         public static bool FinalizeEvent(DiagnosticEvent item)
         {
+            string code, reason;
+            return FinalizeEvent(item, out code, out reason);
+        }
+
+        public static bool FinalizeEvent(DiagnosticEvent item, out string reasonCode, out string reason)
+        {
+            reasonCode = "";
+            reason = "";
+            if (!PrepareEvent(item, out reasonCode, out reason)) return false;
+            if (!IsRelevantImported(item))
+            {
+                reasonCode = "not-diagnostic";
+                reason = "The event is not a recognized crash, restart, hardware, storage, application-crash, service/driver, or error/warning event.";
+                MarkRoutine(item, reasonCode, reason);
+                return false;
+            }
+            return true;
+        }
+
+        static bool PrepareEvent(DiagnosticEvent item, out string reasonCode, out string reason)
+        {
+            reasonCode = "";
+            reason = "";
             if (item == null) return false;
             ApplyBugCheck(item);
-            if (SkipNoise(item)) return false;
+            string previousSeverity = item.Severity;
+            item.Severity = EventSeverity.Normalize(item.Level);
+            if (item.Severity == EventSeverity.Unknown && !string.IsNullOrEmpty(previousSeverity))
+                item.Severity = EventSeverity.Normalize(previousSeverity);
             item.Category = Category(item);
             item.Title = Title(item);
-            return IsRelevantImported(item);
+            RoutineDecision decision = RoutineFilter.Evaluate(item);
+            if (decision.Filtered)
+            {
+                MarkRoutine(item, decision.Code, decision.Reason);
+                reasonCode = decision.Code;
+                reason = decision.Reason;
+                return false;
+            }
+            if (string.IsNullOrEmpty(item.DumpPath))
+                item.DumpPath = ExtractDumpPath(item);
+            return true;
+        }
+
+        static void MarkRoutine(DiagnosticEvent item, string code, string reason)
+        {
+            if (item == null) return;
+            item.IsRoutine = true;
+            item.RoutineReasonCode = string.IsNullOrEmpty(code) ? "filtered" : code;
+            item.RoutineReason = reason ?? "";
+        }
+
+        static string ExtractDumpPath(DiagnosticEvent item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.Details)) return "";
+            string path = EventLogImporter.FindField(item.Details, "Crash Dump File");
+            if (path.Length == 0) path = EventLogImporter.FindField(item.Details, "Dump File");
+            if (path.Length == 0) path = EventLogImporter.FindField(item.Details, "Dump Path");
+            if (path.Length == 0) path = EventLogImporter.FindField(item.Details, "Dump file");
+            if (path.Length == 0) return "";
+            if (path.Length > 500) path = path.Substring(0, 500);
+            return path;
         }
 
         static bool IsRelevantImported(DiagnosticEvent item)
@@ -202,7 +494,8 @@ namespace NiasDiagnostic
 
         public static string FallbackMessage(DiagnosticEvent item)
         {
-            string text = item.Provider + " (event " + item.Id + ")";
+            if (item == null) return "";
+            string text = (item.Provider ?? "Windows") + " (event " + item.Id + ")";
             if (item.Data.Count > 0)
                 text += ": " + string.Join(", ", item.Data.Take(4).ToArray());
             return text;
@@ -231,7 +524,7 @@ namespace NiasDiagnostic
                     return true;
             }
 
-            if (item.Id == 41)
+            if (item.Id == 41 && provider.Contains("kernel-power"))
             {
                 // Kernel-Power writes the bug check as the first EventData value (decimal).
                 for (int i = 0; i < Math.Min(item.Data.Count, 2); i++)
@@ -278,23 +571,6 @@ namespace NiasDiagnostic
         public static string FormatCode(int code)
         {
             return "0x" + ((uint)code).ToString("X8", CultureInfo.InvariantCulture);
-        }
-
-        // Drops events that share an ID with a useful diagnostic but are routine
-        // on this provider (for example "volume is healthy" NTFS 98 or TPM 18).
-        static bool SkipNoise(DiagnosticEvent item)
-        {
-            string provider = (item.Provider ?? "").ToLowerInvariant();
-            string message = (item.Message ?? "").ToLowerInvariant();
-            if (item.Id == 98 && message.Contains("healthy")) return true;
-            if ((item.Id == 17 || item.Id == 18 || item.Id == 47) && !provider.Contains("whea"))
-                return true;
-            if (item.Id == 55 && !provider.Contains("ntfs") && !message.Contains("corrupt"))
-                return true;
-            if ((item.Id == 7000 || item.Id == 7001 || item.Id == 7026) &&
-                !provider.Contains("service control manager") && !provider.Contains("scm"))
-                return true;
-            return false;
         }
 
         public static string Category(DiagnosticEvent item)
@@ -400,35 +676,71 @@ namespace NiasDiagnostic
                 StringComparer.OrdinalIgnoreCase);
             foreach (DiagnosticEvent item in events)
             {
-                string key = item.Category + "|" + item.Log + "|" + item.Provider + "|" +
-                    item.Id + "|" + item.Title;
+                string key = EventSignature.GroupKey(item);
                 EventGroup group;
                 if (!groups.TryGetValue(key, out group))
                 {
-                    group = new EventGroup();
+                    group = new EventGroup { Key = key };
                     groups.Add(key, group);
                 }
                 group.Events.Add(item);
             }
             foreach (EventGroup group in groups.Values)
+            {
                 group.Events.Sort(delegate(DiagnosticEvent a, DiagnosticEvent b) {
-                    return b.Time.CompareTo(a.Time);
+                    int byTime = b.Time.CompareTo(a.Time);
+                    if (byTime != 0) return byTime;
+                    return b.RecordId.CompareTo(a.RecordId);
                 });
+                if (group.Latest != null)
+                {
+                    group.Signature = EventSignature.SignatureLabel(group.Latest);
+                    group.PayloadSummary = EventSignature.PayloadSummary(group.Latest, 4);
+                }
+            }
             return groups.Values.OrderByDescending(g =>
                 g.Latest == null ? DateTime.MinValue : g.Latest.Time).ToList();
         }
 
+        // Accounts for dump events added after the log scan by DumpProbe. These
+        // are not event-log records, so they get their own coverage channel and
+        // a note rather than being folded into RawEventsExamined.
+        public static void RecordDumpProbe(ScanCoverage coverage, int dumpCount, string dumpNote)
+        {
+            if (coverage == null) return;
+            ChannelCoverage channel = new ChannelCoverage {
+                Channel = "Crash dump folders",
+                Scope = "Dump-folder probe (header-only read)",
+                RawEvents = Math.Max(0, dumpCount),
+                Kept = Math.Max(0, dumpCount),
+                Status = "Probed",
+                Note = dumpNote ?? ""
+            };
+            coverage.Channels.Add(channel);
+            if (dumpCount > 0)
+            {
+                coverage.AddNote("Crash-dump probe added " + dumpCount +
+                    " crash-dump event(s) from the configured dump folders (header-only read; timestamp is the dump file's modified time converted to UTC).");
+            }
+            if (!string.IsNullOrEmpty(dumpNote) &&
+                dumpNote.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                coverage.AddAccessIssue(dumpNote);
+            }
+            else if (dumpCount == 0 && !string.IsNullOrEmpty(dumpNote))
+            {
+                coverage.AddNote("Crash-dump probe: " + dumpNote);
+            }
+        }
+
         public static bool IsErrorLevel(string level)
         {
-            if (level == null) return false;
-            return level.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                level.IndexOf("critical", StringComparison.OrdinalIgnoreCase) >= 0;
+            return EventSeverity.IsErrorLevel(level);
         }
 
         public static bool IsWarningLevel(string level)
         {
-            if (level == null) return false;
-            return level.IndexOf("warning", StringComparison.OrdinalIgnoreCase) >= 0;
+            return EventSeverity.IsWarningLevel(level);
         }
     }
 }
