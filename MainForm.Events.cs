@@ -19,21 +19,31 @@ namespace NiasDiagnostic
         {
             Panel banner = new Panel {
                 Dock = DockStyle.Fill, BackColor = BannerBg,
+                Padding = Padding.Empty, Margin = Padding.Empty
+            };
+            TableLayoutPanel layout = new TableLayoutPanel {
+                Dock = DockStyle.Fill, BackColor = banner.BackColor, ColumnCount = 2, RowCount = 1,
                 Padding = new Padding(10, 0, 8, 0), Margin = Padding.Empty
             };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            banner.Controls.Add(layout);
             Label text = new Label {
                 Text = "Standard user mode: crash dumps and MEMORY.DMP may be unreadable.",
                 Dock = DockStyle.Fill, UseMnemonic = false, ForeColor = Amber, BackColor = banner.BackColor,
-                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
+                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = Padding.Empty
             };
-            banner.Controls.Add(text);
+            layout.Controls.Add(text, 0, 0);
             Button button = UiTheme.MakeButton("Restart as administrator", Card, Amber);
-            button.Dock = DockStyle.Right;
-            button.Width = 185;
-            button.Margin = new Padding(8, 5, 0, 5);
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.MinimumSize = new Size(0, 30);
+            button.Padding = new Padding(14, 0, 14, 0);
+            button.Anchor = AnchorStyles.Right;
+            button.Margin = new Padding(8, 4, 0, 4);
             button.Click += delegate { RestartElevated(); };
-            banner.Controls.Add(button);
-            button.BringToFront();
+            layout.Controls.Add(button, 1, 0);
             if (elevated)
             {
                 banner.Visible = false;
@@ -173,38 +183,54 @@ namespace NiasDiagnostic
         }
 
         // Search, search mode, broad-scan toggle and routine/filtered list toggle.
-        // Kept to one compact 40-pixel row so the minimum window size still fits.
+        // A 5-column toolbar keeps uniform control heights and spacing: the label
+        // and buttons size to their text (never clipped), the search box absorbs
+        // the remaining width, and the right edge lines up with the list below.
         Control BuildEventToolsRow()
         {
-            FlowLayoutPanel row = new FlowLayoutPanel {
-                Dock = DockStyle.Fill, BackColor = Bg, WrapContents = false, AutoScroll = false,
-                FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 5, 0, 4),
-                Margin = Padding.Empty
+            const int controlHeight = 28;
+            TableLayoutPanel row = new TableLayoutPanel {
+                Dock = DockStyle.Fill, BackColor = Bg, ColumnCount = 5, RowCount = 1,
+                Margin = Padding.Empty, Padding = new Padding(0, 4, 0, 4)
             };
+            row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
             Label searchLabel = new Label {
-                Text = "SEARCH", Width = 54, Height = 24, ForeColor = Muted, BackColor = Bg,
-                TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 7.5F),
-                Margin = new Padding(0, 1, 2, 0)
+                Text = "SEARCH", AutoSize = true, ForeColor = Muted, BackColor = Bg,
+                Font = new Font("Segoe UI Semibold", 7.5F), Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 0, 8, 0)
             };
-            row.Controls.Add(searchLabel);
+            row.Controls.Add(searchLabel, 0, 0);
+
             searchBox = new TextBox {
-                Width = 214, BackColor = Card, ForeColor = TextColor, BorderStyle = BorderStyle.FixedSingle,
-                Font = UiTheme.BodyFont, Margin = new Padding(0, 0, 6, 0)
+                AutoSize = false, Height = controlHeight, BackColor = Card, ForeColor = TextColor,
+                BorderStyle = BorderStyle.FixedSingle, Font = UiTheme.BodyFont,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 8, 0)
             };
             searchBox.HandleCreated += delegate {
-                try { SendMessage(searchBox.Handle, EmSetCueBanner, new IntPtr(1), "Search events (words or substring)..."); }
+                try { SendMessage(searchBox.Handle, EmSetCueBanner, new IntPtr(1), "Search events..."); }
                 catch { }
             };
             searchBox.TextChanged += delegate {
                 searchQuery = searchBox.Text ?? "";
                 OnFilterChanged();
             };
-            row.Controls.Add(searchBox);
+            row.Controls.Add(searchBox, 1, 0);
 
+            int modeWidth = Math.Max(
+                TextRenderer.MeasureText("Words", UiTheme.BodyFont).Width,
+                TextRenderer.MeasureText("Substring", UiTheme.BodyFont).Width) + 40;
             searchModeBox = new ComboBox {
-                DropDownStyle = ComboBoxStyle.DropDownList, Width = 96, BackColor = Card, ForeColor = TextColor,
-                FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 0, 6, 0)
+                DropDownStyle = ComboBoxStyle.DropDownList, Width = Math.Max(108, modeWidth),
+                BackColor = Card, ForeColor = TextColor, FlatStyle = FlatStyle.Flat,
+                Font = UiTheme.BodyFont, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0)
             };
+            UiTheme.EnableDarkTheme(searchModeBox);
             searchModeBox.Items.Add("Words");
             searchModeBox.Items.Add("Substring");
             searchModeBox.SelectedIndex = 0;
@@ -212,12 +238,16 @@ namespace NiasDiagnostic
                 searchMode = searchModeBox.SelectedIndex == 1 ? EventSearchMode.Substring : EventSearchMode.Words;
                 if (searchQuery.Trim().Length > 0) OnFilterChanged();
             };
-            row.Controls.Add(searchModeBox);
+            row.Controls.Add(searchModeBox, 2, 0);
 
+            int toggleWidth = Math.Max(108,
+                TextRenderer.MeasureText("Broad scan", UiTheme.ToolFont).Width + 28);
             broadScanCheck = new CheckBox {
-                Text = "Broad scan", Appearance = Appearance.Button, AutoSize = false, Width = 102, Height = 26,
-                FlatStyle = FlatStyle.Flat, BackColor = Card, ForeColor = Muted, TextAlign = ContentAlignment.MiddleCenter,
-                Font = UiTheme.ToolFont, Cursor = Cursors.Hand, Margin = new Padding(0, 0, 6, 0)
+                Text = "Broad scan", Appearance = Appearance.Button, AutoSize = true,
+                MinimumSize = new Size(toggleWidth, controlHeight),
+                FlatStyle = FlatStyle.Flat, BackColor = Card, ForeColor = Muted,
+                TextAlign = ContentAlignment.MiddleCenter, Font = UiTheme.ToolFont,
+                Cursor = Cursors.Hand, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0)
             };
             broadScanCheck.FlatAppearance.BorderColor = Stroke;
             broadScanCheck.FlatAppearance.MouseOverBackColor = UiTheme.ButtonHover;
@@ -229,16 +259,18 @@ namespace NiasDiagnostic
                 settings.BroadScan = broadScan;
                 StartScan();
             };
-            row.Controls.Add(broadScanCheck);
+            row.Controls.Add(broadScanCheck, 3, 0);
             UpdateBroadScanLook();
 
             routineButton = UiTheme.MakeButton("\u25B8 Routine/filtered  0", Card, Muted);
             routineButton.AutoSize = true;
-            routineButton.Height = 26;
-            routineButton.Padding = new Padding(6, 0, 6, 0);
-            routineButton.Margin = new Padding(0, 0, 4, 0);
+            routineButton.MinimumSize = new Size(0, controlHeight);
+            routineButton.Padding = new Padding(12, 0, 12, 0);
+            routineButton.TextAlign = ContentAlignment.MiddleCenter;
+            routineButton.Anchor = AnchorStyles.Left;
+            routineButton.Margin = Padding.Empty;
             routineButton.Click += delegate { ToggleRoutine(); };
-            row.Controls.Add(routineButton);
+            row.Controls.Add(routineButton, 4, 0);
             UpdateRoutineButton();
 
             hints = new ToolTip();
